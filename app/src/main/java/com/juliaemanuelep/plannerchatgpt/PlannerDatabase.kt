@@ -252,6 +252,7 @@ interface PlannerSavingsContributionDao {
     @Query("SELECT * FROM finance_savings_contributions WHERE goalId = :goalId ORDER BY date DESC, id DESC") fun observeForGoal(goalId: Long): Flow<List<PlannerSavingsContribution>>
     @Query("SELECT * FROM finance_savings_contributions") suspend fun all(): List<PlannerSavingsContribution>
     @Insert suspend fun insert(item: PlannerSavingsContribution)
+    @Update suspend fun update(item: PlannerSavingsContribution)
     @Query("DELETE FROM finance_savings_contributions WHERE id = :id") suspend fun delete(id: Long)
     @Insert suspend fun insertAll(items: List<PlannerSavingsContribution>)
     @Query("DELETE FROM finance_savings_contributions") suspend fun clear()
