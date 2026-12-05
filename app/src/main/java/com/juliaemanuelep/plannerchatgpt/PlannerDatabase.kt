@@ -107,7 +107,7 @@ interface PlannerTaskDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertTasks(items: List<PlannerTask>)
     @Query("DELETE FROM tasks") suspend fun clearTasks()
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(task: PlannerTask): Long
+    suspend fun insert(task: PlannerTask): Long: Long
     @Update
     suspend fun update(task: PlannerTask)
     @Query("DELETE FROM tasks WHERE id = :taskId")
@@ -124,7 +124,7 @@ interface PlannerEventDao {
     @Insert suspend fun insertEvents(items: List<PlannerEvent>)
     @Query("DELETE FROM calendar_events") suspend fun clearEvents()
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(event: PlannerEvent)
+    suspend fun insert(event: PlannerEvent): Long
     @Query("DELETE FROM calendar_events WHERE id = :eventId")
     suspend fun delete(eventId: Long)
 }
