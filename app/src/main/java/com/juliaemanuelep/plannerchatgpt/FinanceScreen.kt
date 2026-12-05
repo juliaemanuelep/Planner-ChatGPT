@@ -70,7 +70,7 @@ fun FinanceScreen() {
         }
         Spacer(Modifier.height(10.dp))
         if (monthEntries.isEmpty()) {
-            InfoCard("Nenhum lançamento neste mês", "Adicione uma receita ou despesa para começar a acompanhar seu dinheiro.")
+            FinanceInfoCard("Nenhum lançamento neste mês", "Adicione uma receita ou despesa para começar a acompanhar seu dinheiro.")
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(monthEntries, key = { it.id }) { entry ->
@@ -138,4 +138,15 @@ private fun FinanceEntryDialog(onDismiss: () -> Unit, onSave: (String, Long, Str
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
         containerColor = Color.White
     )
+}
+
+@Composable
+private fun FinanceInfoCard(title: String, description: String) {
+    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp)) {
+            Text(title, color = Ink, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(5.dp))
+            Text(description, color = Muted, fontSize = 12.sp)
+        }
+    }
 }
