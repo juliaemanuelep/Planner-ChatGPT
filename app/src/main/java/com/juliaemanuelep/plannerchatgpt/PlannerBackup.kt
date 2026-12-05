@@ -33,6 +33,9 @@ object PlannerBackup {
         val finance = JSONArray()
         database.financeDao().allEntries().forEach { finance.put(JSONObject().put("id",it.id).put("title",it.title).put("amountCents",it.amountCents).put("type",it.type).put("category",it.category).put("date",it.date).put("note",it.note)) }
         root.put("finance", finance)
+        val budgets = JSONArray()
+        database.financeBudgetDao().allBudgets().forEach { budgets.put(JSONObject().put("month",it.month).put("category",it.category).put("amountCents",it.amountCents)) }
+        root.put("financeBudgets", budgets)
         return root.toString(2)
     }
 
@@ -58,8 +61,11 @@ object PlannerBackup {
         root.getJSONArray("checks").items { checks.add(PlannerHabitCheck(it.getLong("habitId"),it.getString("date"),it.getLong("completedAt"))) }
         val finance = mutableListOf<PlannerFinanceEntry>()
         (root.optJSONArray("finance") ?: JSONArray()).items { finance.add(PlannerFinanceEntry(it.getLong("id"),it.getString("title"),it.getLong("amountCents"),it.getString("type"),it.getString("category"),it.getString("date"),it.optString("note"))) }
+        val budgets = mutableListOf<PlannerFinanceBudget>()
+        (root.optJSONArray("financeBudgets") ?: JSONArray()).items { budgets.add(PlannerFinanceBudget(it.getString("month"),it.getString("category"),it.getLong("amountCents"))) }
         database.withTransaction {
             database.financeDao().clearEntries()
+            database.financeBudgetDao().clearBudgets()
             database.habitDao().clearChecks()
             database.habitDao().clearHabits()
             database.goalDao().clearSteps()
@@ -75,6 +81,7 @@ object PlannerBackup {
             if (habits.isNotEmpty()) database.habitDao().insertHabits(habits)
             if (checks.isNotEmpty()) database.habitDao().insertChecks(checks)
             if (finance.isNotEmpty()) database.financeDao().insertEntries(finance)
+            if (budgets.isNotEmpty()) database.financeBudgetDao().insertBudgets(budgets)
         }
     }
 }
