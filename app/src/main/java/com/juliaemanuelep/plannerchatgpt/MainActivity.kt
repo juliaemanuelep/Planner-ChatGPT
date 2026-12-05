@@ -295,7 +295,7 @@ private fun CalendarScreen() {
     }
     val events by dao.observeBetween(start.toString(), end.toString()).collectAsState(initial = emptyList())
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
             listOf("Dia", "Semana", "Mês").forEach { option ->
                 Button(
@@ -397,15 +397,17 @@ private fun CalendarScreen() {
         if (events.isEmpty()) {
             InfoCard("Agenda livre", "Nenhum compromisso neste período. Adicione um evento para organizar seu dia.")
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(events, key = { it.id }) { event ->
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                events.forEach { event ->
                     Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp)) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(event.title, color = Ink, fontWeight = FontWeight.SemiBold)
-                                Text("${LocalDate.parse(event.date).format(formatter)} • ${event.startTime} • ${event.durationMinutes} min", color = Muted, fontSize = 11.sp)
+                                Text(event.title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                                Spacer(Modifier.height(5.dp))
+                                Text("${LocalDate.parse(event.date).format(formatter)} • ${event.startTime} • ${event.durationMinutes} min", color = Muted, fontSize = 12.sp)
                                 if (event.reminderMinutes > 0) {
-                                    Text("Lembrete: ${event.reminderMinutes} min antes", color = Accent, fontSize = 10.sp)
+                                    Spacer(Modifier.height(3.dp))
+                                    Text("Lembrete: ${event.reminderMinutes} min antes", color = Accent, fontSize = 11.sp)
                                 }
                             }
                             IconButton(onClick = { selectedDate = LocalDate.parse(event.date); editingEvent = event; showDialog = true }) {
