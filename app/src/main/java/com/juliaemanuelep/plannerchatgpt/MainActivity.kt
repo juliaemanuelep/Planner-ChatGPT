@@ -500,6 +500,7 @@ private fun GoalsScreen() {
     val goals by dao.observeGoals().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var selectedGoalId by remember { mutableStateOf<Long?>(null) }
+    var goalSearch by remember { mutableStateOf("") }
     var showGoalDialog by remember { mutableStateOf(false) }
     var showItemDialog by remember { mutableStateOf(false) }
     var itemType by remember { mutableStateOf("Etapa") }
@@ -530,8 +531,12 @@ private fun GoalsScreen() {
             if (goals.isEmpty()) {
                 InfoCard("Transforme planos em metas", "Crie um objetivo, adicione etapas e acompanhe seu progresso.")
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(goals, key = { it.id }) { goal ->
+                OutlinedTextField(value = goalSearch, onValueChange = { goalSearch = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Buscar meta") }, placeholder = { Text("Digite o nome ou descrição") })
+                Spacer(Modifier.height(8.dp))
+                val visibleGoals = goals.filter { it.title.contains(goalSearch, ignoreCase = true) || it.description.contains(goalSearch, ignoreCase = true) }
+                if (visibleGoals.isEmpty()) InfoCard("Nenhuma meta encontrada", "Tente outro termo de busca.")
+                else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(visibleGoals, key = { it.id }) { goal ->
                         val goalSteps by dao.observeSteps(goal.id).collectAsState(initial = emptyList())
                         val done = goalSteps.count { it.completed }
                         val percent = if (goalSteps.isEmpty()) 0 else done * 100 / goalSteps.size
