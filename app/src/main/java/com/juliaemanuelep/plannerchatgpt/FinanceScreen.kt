@@ -28,12 +28,14 @@ fun FinanceScreen() {
     val context = LocalContext.current
     val db = remember {
         Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
-            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5, PlannerDatabase.MIGRATION_5_6, PlannerDatabase.MIGRATION_6_7, PlannerDatabase.MIGRATION_7_8)
+            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5, PlannerDatabase.MIGRATION_5_6, PlannerDatabase.MIGRATION_6_7, PlannerDatabase.MIGRATION_7_8, PlannerDatabase.MIGRATION_8_9, PlannerDatabase.MIGRATION_9_10)
             .build()
     }
     val dao = db.financeDao()
     val budgetDao = db.financeBudgetDao()
     val recurringDao = db.recurringBillDao()
+    val savingsDao = db.savingsGoalDao()
+    val savingsGoals by savingsDao.observeGoals().collectAsState(initial = emptyList())
     val recurringBills by recurringDao.observeBills().collectAsState(initial = emptyList())
     val budgets by budgetDao.observeBudgets().collectAsState(initial = emptyList())
     val entries by dao.observeEntries().collectAsState(initial = emptyList())
@@ -41,6 +43,8 @@ fun FinanceScreen() {
     var showDialog by remember { mutableStateOf(false) }
     var showBudgetDialog by remember { mutableStateOf(false) }
     var showRecurringDialog by remember { mutableStateOf(false) }
+    var showSavingsDialog by remember { mutableStateOf(false) }
+    var contributionGoal by remember { mutableStateOf<PlannerSavingsGoal?>(null) }
     var selectedMonth by remember { mutableStateOf(YearMonth.now()) }
     var searchText by remember { mutableStateOf("") }
     var entryFilter by remember { mutableStateOf("Todos") }
@@ -152,6 +156,37 @@ fun FinanceScreen() {
         }
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text("Metas de economia", color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
+            TextButton(onClick = { showSavingsDialog = true }) { Text("Nova meta", color = Accent) }
+        }
+        if (savingsGoals.isEmpty()) {
+            FinanceInfoCard("Planeje uma conquista", "Crie uma meta, defina quanto deseja guardar e acompanhe seu progresso.")
+        } else {
+            savingsGoals.forEach { goal ->
+                val progress = (goal.savedCents.toFloat() / goal.targetCents.toFloat()).coerceIn(0f, 1f)
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(goal.title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                Text("Guardado: ${money.format(goal.savedCents / 100.0)} de ${money.format(goal.targetCents / 100.0)}", color = Muted, fontSize = 10.sp)
+                                if (goal.targetDate.isNotBlank()) Text("Prazo: ${goal.targetDate}", color = Muted, fontSize = 10.sp)
+                            }
+                            Text("${(progress * 100).toInt()}%", color = Accent, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = Accent, trackColor = SoftAccent)
+                        Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                            TextButton(onClick = { contributionGoal = goal }) { Text("Adicionar valor", color = Accent, fontSize = 11.sp) }
+                            TextButton(onClick = { scope.launch { savingsDao.delete(goal.id) } }) { Text("Excluir", color = Muted, fontSize = 11.sp) }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(7.dp))
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text("Orçamento por categoria", color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
             TextButton(onClick = { showBudgetDialog = true }) { Text("Definir limite", color = Accent) }
         }
@@ -225,6 +260,23 @@ fun FinanceScreen() {
                 }
             }
         }
+    }
+    if (showSavingsDialog) FinanceSavingsGoalDialog(
+        onDismiss = { showSavingsDialog = false },
+        onSave = { title, target, date ->
+            scope.launch { savingsDao.insert(PlannerSavingsGoal(title = title, targetCents = target, targetDate = date)) }
+            showSavingsDialog = false
+        }
+    )
+    contributionGoal?.let { goal ->
+        FinanceSavingsContributionDialog(
+            goal = goal,
+            onDismiss = { contributionGoal = null },
+            onSave = { amount ->
+                scope.launch { savingsDao.update(goal.copy(savedCents = (goal.savedCents + amount).coerceAtMost(goal.targetCents))) }
+                contributionGoal = null
+            }
+        )
     }
     if (showRecurringDialog) FinanceRecurringDialog(
         onDismiss = { showRecurringDialog = false },
@@ -368,6 +420,56 @@ private fun FinanceRecurringDialog(onDismiss: () -> Unit, onSave: (String, Long,
                 val day = dueDay.toIntOrNull()
                 if (title.isNotBlank() && cents != null && cents > 0 && day != null && day in 1..31) onSave(title.trim(), cents, category, day)
             }) { Text("Salvar conta") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        containerColor = Color.White
+    )
+}
+
+@Composable
+private fun FinanceSavingsGoalDialog(onDismiss: () -> Unit, onSave: (String, Long, String) -> Unit) {
+    var title by remember { mutableStateOf("") }
+    var target by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Nova meta de economia", color = Ink, fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("O que deseja conquistar?") }, singleLine = true)
+                OutlinedTextField(value = target, onValueChange = { target = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, label = { Text("Valor desejado (R$)") }, singleLine = true)
+                OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text("Prazo (AAAA-MM-DD, opcional)") }, singleLine = true)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val cents = target.replace(",", ".").toBigDecimalOrNull()?.movePointRight(2)?.toLong()
+                val validDate = date.isBlank() || runCatching { LocalDate.parse(date) }.isSuccess
+                if (title.isNotBlank() && cents != null && cents > 0 && validDate) onSave(title.trim(), cents, date)
+            }) { Text("Criar meta") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        containerColor = Color.White
+    )
+}
+
+@Composable
+private fun FinanceSavingsContributionDialog(goal: PlannerSavingsGoal, onDismiss: () -> Unit, onSave: (Long) -> Unit) {
+    var amount by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Adicionar à meta", color = Ink, fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                Text(goal.title, color = Muted, fontSize = 12.sp)
+                OutlinedTextField(value = amount, onValueChange = { amount = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, label = { Text("Valor guardado (R$)") }, singleLine = true)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val cents = amount.replace(",", ".").toBigDecimalOrNull()?.movePointRight(2)?.toLong()
+                if (cents != null && cents > 0) onSave(cents)
+            }) { Text("Adicionar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
         containerColor = Color.White
