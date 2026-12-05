@@ -10,7 +10,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.room.Room
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import androidx.compose.runtime.LaunchedEffect\nimport androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
@@ -1171,7 +1171,7 @@ private fun AddTaskDialog(onDismiss: () -> Unit, onSave: (String, String, String
             }
         },
         confirmButton = {
-            TextButton(onClick = {\n                val reminderAt = if (reminderDate.isBlank() && reminderTime.isBlank()) null else runCatching {\n                    val date = java.time.LocalDate.parse(reminderDate, DateTimeFormatter.ofPattern("dd/MM/yyyy"))\n                    val time = java.time.LocalTime.parse(reminderTime)\n                    java.time.LocalDateTime.of(date, time).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()\n                }.getOrNull()\n                if (title.isNotBlank() && ((reminderDate.isBlank() && reminderTime.isBlank()) || reminderAt != null)) onSave(title.trim(), priority, recurrence, reminderAt)\n            }, enabled = title.isNotBlank()) {
+            TextButton(onClick = { if (title.isNotBlank()) onSave(title.trim(), priority, recurrence) }, enabled = title.isNotBlank()) {
                 Text("Adicionar")
             }
         },
