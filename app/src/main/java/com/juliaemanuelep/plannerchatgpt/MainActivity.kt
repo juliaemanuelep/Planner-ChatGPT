@@ -1,6 +1,9 @@
 package com.juliaemanuelep.plannerchatgpt
 
 import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.ui.platform.LocalContext
@@ -766,6 +769,18 @@ private fun ReportsScreen() {
     val goalDao = database.goalDao()
     val habitDao = database.habitDao()
     val eventDao = database.eventDao()
+    val scope = rememberCoroutineScope()
+    var restoreUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) scope.launch {
+            runCatching {
+                val json = PlannerBackup.export(database)
+                context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) } ?: error("Não foi possível gravar o arquivo.")
+            }.onSuccess { Toast.makeText(context, "Backup salvo com sucesso.", Toast.LENGTH_LONG).show() }
+             .onFailure { Toast.makeText(context, "Falha ao criar backup: " + it.message, Toast.LENGTH_LONG).show() }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> restoreUri = uri }
     val tasks by taskDao.observeAll().collectAsState(initial = emptyList())
     val goals by goalDao.observeGoals().collectAsState(initial = emptyList())
     val steps by goalDao.observeAllSteps().collectAsState(initial = emptyList())
@@ -789,6 +804,19 @@ private fun ReportsScreen() {
     val lowPriority = tasks.count { !it.completed && it.priority == "Baixa" }
 
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Text("BACKUP E SEGURANÇA", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp)) {
+                Text("Proteja seus dados", color = Ink, fontWeight = FontWeight.SemiBold)
+                Text("Exporte tarefas, agenda, metas, etapas, hábitos e histórico em um arquivo JSON.", color = Muted, fontSize = 11.sp)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { exportLauncher.launch("meu-planner-backup.json") }, colors = ButtonDefaults.buttonColors(containerColor = Accent), modifier = Modifier.weight(1f)) { Text("Fazer backup", fontSize = 11.sp) }
+                    TextButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/*")) }, modifier = Modifier.weight(1f)) { Text("Restaurar", fontSize = 11.sp) }
+                }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
         Text("VISÃO DO MÊS", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
         Text(today.format(DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale("pt", "BR"))), color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(14.dp))
@@ -839,6 +867,26 @@ private fun ReportsScreen() {
         }
         Spacer(Modifier.height(14.dp))
         Text("Os indicadores são calculados com os dados salvos neste aparelho. A taxa de hábitos considera os dias transcorridos do mês e não substitui a frequência individual configurada.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+    }
+    if (restoreUri != null) {
+        AlertDialog(
+            onDismissRequest = { restoreUri = null },
+            title = { Text("Restaurar backup?", color = Ink) },
+            text = { Text("A restauração substitui os dados atuais deste aparelho pelos dados do arquivo escolhido. Faça um backup antes se quiser guardar o estado atual.", color = Muted) },
+            confirmButton = { TextButton(onClick = {
+                val uri = restoreUri
+                restoreUri = null
+                if (uri != null) scope.launch {
+                    runCatching {
+                        val json = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: error("Não foi possível ler o arquivo.")
+                        PlannerBackup.restore(database, json)
+                    }.onSuccess { Toast.makeText(context, "Backup restaurado com sucesso.", Toast.LENGTH_LONG).show() }
+                     .onFailure { Toast.makeText(context, "Falha ao restaurar: " + it.message, Toast.LENGTH_LONG).show() }
+                }
+            }) { Text("Restaurar dados") } },
+            dismissButton = { TextButton(onClick = { restoreUri = null }) { Text("Cancelar") } },
+            containerColor = Color.White
+        )
     }
 }
 
