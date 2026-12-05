@@ -14,6 +14,7 @@ import androidx.room.Room
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
@@ -152,10 +153,14 @@ private fun PlannerApp() {
     val scope = rememberCoroutineScope()
     var showAddTask by remember { mutableStateOf(false) }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
         androidx.compose.runtime.LaunchedEffect(Unit) { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
     }
 
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
     Surface(modifier = Modifier.fillMaxSize(), color = Canvas) {
         Column(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -391,7 +396,7 @@ private fun CalendarScreen() {
                                 Text(event.title, color = Ink, fontWeight = FontWeight.SemiBold)
                                 Text("${LocalDate.parse(event.date).format(formatter)} • ${event.startTime} • ${event.durationMinutes} min", color = Muted, fontSize = 11.sp)
                             }
-                            IconButton(onClick = { scope.launch { dao.delete(event.id) } }) {
+                            IconButton(onClick = { scope.launch { PlannerReminders.cancel(context, 1_000_000L + event.id); dao.delete(event.id) } }) {
                                 Icon(Icons.Rounded.DeleteOutline, contentDescription = "Excluir compromisso", tint = Muted)
                             }
                         }
@@ -404,8 +409,14 @@ private fun CalendarScreen() {
         AddEventDialog(
             date = selectedDate.toString(),
             onDismiss = { showDialog = false },
-            onSave = { title, time, duration ->
-                scope.launch { dao.insert(PlannerEvent(title = title, date = selectedDate.toString(), startTime = time, durationMinutes = duration)) }
+            onSave = { title, time, duration, reminderMinutes ->
+                scope.launch {
+                    val id = dao.insert(PlannerEvent(title = title, date = selectedDate.toString(), startTime = time, durationMinutes = duration, reminderMinutes = reminderMinutes))
+                    if (reminderMinutes > 0) {
+                        val eventAt = java.time.LocalDateTime.of(selectedDate, java.time.LocalTime.parse(time)).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        PlannerReminders.schedule(context, 1_000_000L + id, title, "Seu compromisso começa em $reminderMinutes minutos.", eventAt - reminderMinutes * 60_000L)
+                    }
+                }
                 showDialog = false
             }
         )
@@ -413,10 +424,11 @@ private fun CalendarScreen() {
 }
 
 @Composable
-private fun AddEventDialog(date: String, onDismiss: () -> Unit, onSave: (String, String, Int) -> Unit) {
+private fun AddEventDialog(date: String, onDismiss: () -> Unit, onSave: (String, String, Int, Int) -> Unit) {
     var title by remember { mutableStateOf("") }
     var time by remember { mutableStateOf("09:00") }
     var duration by remember { mutableStateOf("60") }
+    var reminder by remember { mutableStateOf("10") }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Novo compromisso", color = Ink, fontWeight = FontWeight.Bold) },
@@ -427,13 +439,15 @@ private fun AddEventDialog(date: String, onDismiss: () -> Unit, onSave: (String,
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Nome do compromisso") }, singleLine = true)
                 OutlinedTextField(value = time, onValueChange = { time = it }, label = { Text("Horário (HH:mm)") }, singleLine = true)
                 OutlinedTextField(value = duration, onValueChange = { duration = it.filter(Char::isDigit) }, label = { Text("Duração em minutos") }, singleLine = true)
+                OutlinedTextField(value = reminder, onValueChange = { reminder = it.filter(Char::isDigit) }, label = { Text("Lembrete antes (minutos; 0 = nenhum)") }, singleLine = true)
             }
         },
         confirmButton = {
             TextButton(onClick = {
                 val minutes = duration.toIntOrNull()
                 val validTime = runCatching { java.time.LocalTime.parse(time) }.isSuccess
-                if (title.isNotBlank() && minutes != null && minutes > 0 && validTime) onSave(title.trim(), time, minutes)
+                val reminderValue = reminder.toIntOrNull()
+                if (title.isNotBlank() && minutes != null && minutes > 0 && validTime && reminderValue != null) onSave(title.trim(), time, minutes, reminderValue)
             }) { Text("Salvar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
@@ -1187,6 +1201,10 @@ private fun AddTaskDialog(onDismiss: () -> Unit, onSave: (String, String, String
                         Text(option, color = Ink, fontSize = 12.sp)
                     }
                 }
+                Spacer(Modifier.height(10.dp))
+                Text("Lembrete opcional", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                OutlinedTextField(value = reminderDate, onValueChange = { reminderDate = it }, label = { Text("Data (AAAA-MM-DD)") }, singleLine = true)
+                OutlinedTextField(value = reminderTime, onValueChange = { reminderTime = it }, label = { Text("Horário (HH:mm)") }, singleLine = true)
             }
         },
         confirmButton = {
