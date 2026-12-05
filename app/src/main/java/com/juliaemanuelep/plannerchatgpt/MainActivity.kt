@@ -391,6 +391,9 @@ private fun CalendarScreen() {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(event.title, color = Ink, fontWeight = FontWeight.SemiBold)
                                 Text("${LocalDate.parse(event.date).format(formatter)} • ${event.startTime} • ${event.durationMinutes} min", color = Muted, fontSize = 11.sp)
+                                if (event.reminderMinutes > 0) {
+                                    Text("Lembrete: ${event.reminderMinutes} min antes", color = Accent, fontSize = 10.sp)
+                                }
                             }
                             IconButton(onClick = { scope.launch { PlannerReminders.cancel(context, 1_000_000L + event.id); dao.delete(event.id) } }) {
                                 Icon(Icons.Rounded.DeleteOutline, contentDescription = "Excluir compromisso", tint = Muted)
@@ -1143,6 +1146,12 @@ private fun TaskItem(task: PlannerTask, onToggle: (PlannerTask, Boolean) -> Unit
                     color = if (task.priority == "Alta") Accent else Muted,
                     fontSize = 11.sp
                 )
+                if (task.reminderAt != null && !task.completed) {
+                    val reminderLabel = java.time.Instant.ofEpochMilli(task.reminderAt)
+                        .atZone(java.time.ZoneId.systemDefault())
+                        .format(DateTimeFormatter.ofPattern("dd/MM 'às' HH:mm"))
+                    Text("Lembrete: $reminderLabel", color = Accent, fontSize = 10.sp)
+                }
             }
             IconButton(onClick = { onDelete(task.id) }) {
                 Icon(Icons.Rounded.DeleteOutline, contentDescription = "Excluir tarefa", tint = Muted)
