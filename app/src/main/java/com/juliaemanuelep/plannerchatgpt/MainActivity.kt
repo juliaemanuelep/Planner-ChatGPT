@@ -71,11 +71,11 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Ink = Color(0xFF26163D)
-private val Muted = Color(0xFF81758F)
-private val Canvas = Color(0xFFFBF8FF)
-private val Accent = Color(0xFF7138C8)
-private val SoftAccent = Color(0xFFF0E8FB)
+val Ink = Color(0xFF26163D)
+val Muted = Color(0xFF81758F)
+val Canvas = Color(0xFFFBF8FF)
+val Accent = Color(0xFF7138C8)
+val SoftAccent = Color(0xFFF0E8FB)
 
 private fun isHabitScheduledOn(habit: PlannerHabit, date: LocalDate): Boolean {
     return when (habit.frequency) {
