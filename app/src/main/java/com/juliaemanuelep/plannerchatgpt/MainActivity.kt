@@ -41,10 +41,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Ink = Color(0xFF20242C)
-private val Muted = Color(0xFF777F8C)
-private val Canvas = Color(0xFFF6F7F9)
-private val Accent = Color(0xFF5967D8)
+private val Ink = Color(0xFF26163D)
+private val Muted = Color(0xFF81758F)
+private val Canvas = Color(0xFFFBF8FF)
+private val Accent = Color(0xFF7138C8)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
