@@ -22,8 +22,8 @@ data class PlannerTask(
     val createdAt: Long = System.currentTimeMillis(),
     val linkedGoalStepId: Long? = null,
     val recurrence: String = "Não se repete",
-    val reminderAt: Long? = null
-)
+    val reminderAt: Long? = null,
+    val dueDate: String = "")
 
 @Entity(tableName = "calendar_events")
 data class PlannerEvent(
@@ -283,7 +283,7 @@ interface PlannerRecurringBillDao {
     @Query("DELETE FROM finance_recurring") suspend fun clearBills()
 }
 
-@Database(entities = [PlannerTask::class, PlannerEvent::class, PlannerGoal::class, PlannerGoalSubarea::class, PlannerGoalStep::class, PlannerHabit::class, PlannerHabitCheck::class, PlannerFinanceEntry::class, PlannerFinanceBudget::class, PlannerRecurringBill::class, PlannerSavingsGoal::class, PlannerSavingsContribution::class], version = 11, exportSchema = false)
+@Database(entities = [PlannerTask::class, PlannerEvent::class, PlannerGoal::class, PlannerGoalSubarea::class, PlannerGoalStep::class, PlannerHabit::class, PlannerHabitCheck::class, PlannerFinanceEntry::class, PlannerFinanceBudget::class, PlannerRecurringBill::class, PlannerSavingsGoal::class, PlannerSavingsContribution::class], version = 12, exportSchema = false)
 abstract class PlannerDatabase : RoomDatabase() {
     abstract fun taskDao(): PlannerTaskDao
     abstract fun eventDao(): PlannerEventDao
@@ -296,6 +296,11 @@ abstract class PlannerDatabase : RoomDatabase() {
     abstract fun savingsContributionDao(): PlannerSavingsContributionDao
 
     companion object {
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tasks ADD COLUMN dueDate TEXT NOT NULL DEFAULT ''")
+            }
+        }
         val MIGRATION_10_11 = object : Migration(10, 11) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS finance_savings_contributions (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, goalId INTEGER NOT NULL, amountCents INTEGER NOT NULL, date TEXT NOT NULL)")
