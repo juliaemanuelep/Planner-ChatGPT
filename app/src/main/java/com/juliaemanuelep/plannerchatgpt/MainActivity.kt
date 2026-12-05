@@ -507,6 +507,8 @@ private fun GoalsScreen() {
     var editingGoal by remember { mutableStateOf<PlannerGoal?>(null) }
     var showItemDialog by remember { mutableStateOf(false) }
     var itemType by remember { mutableStateOf("Etapa") }
+    var editingSubarea by remember { mutableStateOf<PlannerGoalSubarea?>(null) }
+    var editingStep by remember { mutableStateOf<PlannerGoalStep?>(null) }
 
     val selectedGoal = goals.firstOrNull { it.id == selectedGoalId }
     val steps by (selectedGoalId?.let { dao.observeSteps(it) } ?: kotlinx.coroutines.flow.flowOf(emptyList()))
@@ -594,7 +596,15 @@ private fun GoalsScreen() {
                 }
                 if (subareas.isEmpty()) item { Text("Nenhuma subárea cadastrada.", color = Muted, fontSize = 12.sp) }
                 items(subareas, key = { "sub${it.id}" }) { sub ->
-                    InfoCard(sub.title, "Subárea vinculada a esta meta")
+                    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Text(sub.title, color = Ink, fontWeight = FontWeight.Medium)
+                                Text("Subárea vinculada a esta meta", color = Muted, fontSize = 11.sp)
+                            }
+                            TextButton(onClick = { editingSubarea = sub; itemType = "Subárea"; showItemDialog = true }) { Text("Editar") }
+                        }
+                    }
                 }
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -614,6 +624,7 @@ private fun GoalsScreen() {
                                     Text(step.title, color = if (step.completed) Muted else Ink, textDecoration = if (step.completed) TextDecoration.LineThrough else TextDecoration.None, fontWeight = FontWeight.Medium)
                                     if (step.completedAt != null) Text("Concluída em " + java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale("pt", "BR")).format(java.util.Date(step.completedAt)), color = Muted, fontSize = 10.sp)
                                 }
+                                TextButton(onClick = { editingStep = step; itemType = "Etapa"; showItemDialog = true }) { Text("Editar", fontSize = 10.sp) }
                                 if (step.linkedTaskId == null && !step.completed) {
                                     TextButton(onClick = {
                                         scope.launch { taskDao.insert(PlannerTask(title = step.title, priority = "Média", linkedGoalStepId = step.id)) }
@@ -648,12 +659,23 @@ private fun GoalsScreen() {
         })
     }
     if (showItemDialog && selectedGoal != null) {
-        SimpleGoalItemDialog(title = "Nova $itemType", onDismiss = { showItemDialog = false }, onSave = { value ->
+        val currentValue = editingStep?.title ?: editingSubarea?.title
+        SimpleGoalItemDialog(title = if (currentValue == null) "Nova $itemType" else "Editar $itemType", initialValue = currentValue ?: "", onDismiss = {
+            showItemDialog = false
+            editingStep = null
+            editingSubarea = null
+        }, onSave = { value ->
             scope.launch {
-                if (itemType == "Etapa") dao.insertStep(PlannerGoalStep(goalId = selectedGoal.id, title = value))
-                else dao.insertSubarea(PlannerGoalSubarea(goalId = selectedGoal.id, title = value))
+                when {
+                    editingStep != null -> dao.updateStep(editingStep!!.copy(title = value))
+                    editingSubarea != null -> dao.updateSubarea(editingSubarea!!.copy(title = value))
+                    itemType == "Etapa" -> dao.insertStep(PlannerGoalStep(goalId = selectedGoal.id, title = value))
+                    else -> dao.insertSubarea(PlannerGoalSubarea(goalId = selectedGoal.id, title = value))
+                }
             }
             showItemDialog = false
+            editingStep = null
+            editingSubarea = null
         })
     }
 }
@@ -678,8 +700,8 @@ private fun GoalDialog(initialGoal: PlannerGoal? = null, onDismiss: () -> Unit, 
 }
 
 @Composable
-private fun SimpleGoalItemDialog(title: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
-    var value by remember { mutableStateOf("") }
+private fun SimpleGoalItemDialog(title: String, initialValue: String = "", onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var value by remember(title, initialValue) { mutableStateOf(initialValue) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, color = Ink) },
