@@ -20,22 +20,41 @@ data class PlannerTask(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@Entity(tableName = "calendar_events")
+data class PlannerEvent(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val date: String,
+    val startTime: String,
+    val durationMinutes: Int
+)
+
 @Dao
 interface PlannerTaskDao {
     @Query("SELECT * FROM tasks ORDER BY completed ASC, createdAt DESC")
     fun observeAll(): Flow<List<PlannerTask>>
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(task: PlannerTask)
-
     @Update
     suspend fun update(task: PlannerTask)
-
     @Query("DELETE FROM tasks WHERE id = :taskId")
     suspend fun delete(taskId: Long)
 }
 
-@Database(entities = [PlannerTask::class], version = 1, exportSchema = false)
+@Dao
+interface PlannerEventDao {
+    @Query("SELECT * FROM calendar_events WHERE date = :date ORDER BY startTime ASC")
+    fun observeForDate(date: String): Flow<List<PlannerEvent>>
+    @Query("SELECT * FROM calendar_events WHERE date >= :start AND date <= :end ORDER BY date ASC, startTime ASC")
+    fun observeBetween(start: String, end: String): Flow<List<PlannerEvent>>
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(event: PlannerEvent)
+    @Query("DELETE FROM calendar_events WHERE id = :eventId")
+    suspend fun delete(eventId: Long)
+}
+
+@Database(entities = [PlannerTask::class, PlannerEvent::class], version = 2, exportSchema = false)
 abstract class PlannerDatabase : RoomDatabase() {
     abstract fun taskDao(): PlannerTaskDao
+    abstract fun eventDao(): PlannerEventDao
 }
