@@ -36,6 +36,9 @@ object PlannerBackup {
         val budgets = JSONArray()
         database.financeBudgetDao().allBudgets().forEach { budgets.put(JSONObject().put("month",it.month).put("category",it.category).put("amountCents",it.amountCents)) }
         root.put("financeBudgets", budgets)
+        val recurring = JSONArray()
+        database.recurringBillDao().allBills().forEach { recurring.put(JSONObject().put("id",it.id).put("title",it.title).put("amountCents",it.amountCents).put("category",it.category).put("dueDay",it.dueDay).put("active",it.active).put("lastLaunchedMonth",it.lastLaunchedMonth)) }
+        root.put("financeRecurring", recurring)
         return root.toString(2)
     }
 
@@ -63,9 +66,12 @@ object PlannerBackup {
         (root.optJSONArray("finance") ?: JSONArray()).items { finance.add(PlannerFinanceEntry(it.getLong("id"),it.getString("title"),it.getLong("amountCents"),it.getString("type"),it.getString("category"),it.getString("date"),it.optString("note"))) }
         val budgets = mutableListOf<PlannerFinanceBudget>()
         (root.optJSONArray("financeBudgets") ?: JSONArray()).items { budgets.add(PlannerFinanceBudget(it.getString("month"),it.getString("category"),it.getLong("amountCents"))) }
+        val recurring = mutableListOf<PlannerRecurringBill>()
+        (root.optJSONArray("financeRecurring") ?: JSONArray()).items { recurring.add(PlannerRecurringBill(it.getLong("id"),it.getString("title"),it.getLong("amountCents"),it.getString("category"),it.getInt("dueDay"),it.optBoolean("active",true),it.optString("lastLaunchedMonth",""))) }
         database.withTransaction {
             database.financeDao().clearEntries()
             database.financeBudgetDao().clearBudgets()
+            database.recurringBillDao().clearBills()
             database.habitDao().clearChecks()
             database.habitDao().clearHabits()
             database.goalDao().clearSteps()
@@ -82,6 +88,7 @@ object PlannerBackup {
             if (checks.isNotEmpty()) database.habitDao().insertChecks(checks)
             if (finance.isNotEmpty()) database.financeDao().insertEntries(finance)
             if (budgets.isNotEmpty()) database.financeBudgetDao().insertBudgets(budgets)
+            if (recurring.isNotEmpty()) database.recurringBillDao().insertBills(recurring)
         }
     }
 }
