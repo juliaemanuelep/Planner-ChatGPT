@@ -227,6 +227,28 @@ data class PlannerRecurringBill(
     val lastLaunchedMonth: String = ""
 )
 
+
+
+@Entity(tableName = "finance_savings_goals")
+data class PlannerSavingsGoal(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val targetCents: Long,
+    val savedCents: Long = 0,
+    val targetDate: String = ""
+)
+
+@Dao
+interface PlannerSavingsGoalDao {
+    @Query("SELECT * FROM finance_savings_goals ORDER BY id DESC") fun observeGoals(): Flow<List<PlannerSavingsGoal>>
+    @Query("SELECT * FROM finance_savings_goals") suspend fun allGoals(): List<PlannerSavingsGoal>
+    @Insert suspend fun insert(goal: PlannerSavingsGoal)
+    @Update suspend fun update(goal: PlannerSavingsGoal)
+    @Query("DELETE FROM finance_savings_goals WHERE id = :id") suspend fun delete(id: Long)
+    @Insert suspend fun insertGoals(items: List<PlannerSavingsGoal>)
+    @Query("DELETE FROM finance_savings_goals") suspend fun clearGoals()
+}
+
 @Dao
 interface PlannerRecurringBillDao {
     @Query("SELECT * FROM finance_recurring ORDER BY dueDay, title COLLATE NOCASE")
@@ -239,7 +261,7 @@ interface PlannerRecurringBillDao {
     @Query("DELETE FROM finance_recurring") suspend fun clearBills()
 }
 
-@Database(entities = [PlannerTask::class, PlannerEvent::class, PlannerGoal::class, PlannerGoalSubarea::class, PlannerGoalStep::class, PlannerHabit::class, PlannerHabitCheck::class, PlannerFinanceEntry::class, PlannerFinanceBudget::class, PlannerRecurringBill::class], version = 9, exportSchema = false)
+@Database(entities = [PlannerTask::class, PlannerEvent::class, PlannerGoal::class, PlannerGoalSubarea::class, PlannerGoalStep::class, PlannerHabit::class, PlannerHabitCheck::class, PlannerFinanceEntry::class, PlannerFinanceBudget::class, PlannerRecurringBill::class, PlannerSavingsGoal::class], version = 10, exportSchema = false)
 abstract class PlannerDatabase : RoomDatabase() {
     abstract fun taskDao(): PlannerTaskDao
     abstract fun eventDao(): PlannerEventDao
@@ -248,8 +270,14 @@ abstract class PlannerDatabase : RoomDatabase() {
     abstract fun financeDao(): PlannerFinanceDao
     abstract fun financeBudgetDao(): PlannerFinanceBudgetDao
     abstract fun recurringBillDao(): PlannerRecurringBillDao
+    abstract fun savingsGoalDao(): PlannerSavingsGoalDao
 
     companion object {
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS finance_savings_goals (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, title TEXT NOT NULL, targetCents INTEGER NOT NULL, savedCents INTEGER NOT NULL, targetDate TEXT NOT NULL)")
+            }
+        }
         val MIGRATION_8_9 = object : Migration(8, 9) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS finance_recurring (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, title TEXT NOT NULL, amountCents INTEGER NOT NULL, category TEXT NOT NULL, dueDay INTEGER NOT NULL, active INTEGER NOT NULL, lastLaunchedMonth TEXT NOT NULL)")
