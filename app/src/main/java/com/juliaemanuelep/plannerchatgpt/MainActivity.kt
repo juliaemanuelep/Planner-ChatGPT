@@ -281,6 +281,7 @@ private fun CalendarScreen() {
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var mode by remember { mutableStateOf("Mês") }
     var showDialog by remember { mutableStateOf(false) }
+    var editingEvent by remember { mutableStateOf<PlannerEvent?>(null) }
 
     val start = when (mode) {
         "Semana" -> selectedDate.with(java.time.DayOfWeek.MONDAY)
@@ -387,7 +388,7 @@ private fun CalendarScreen() {
         }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text(if (mode == "Dia") "Compromissos do dia" else "Compromissos do período", color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Button(onClick = { showDialog = true }) {
+            Button(onClick = { editingEvent = null; showDialog = true }) {
                 Icon(Icons.Rounded.Add, contentDescription = null)
                 Text(" Novo")
             }
@@ -407,6 +408,9 @@ private fun CalendarScreen() {
                                     Text("Lembrete: ${event.reminderMinutes} min antes", color = Accent, fontSize = 10.sp)
                                 }
                             }
+                            IconButton(onClick = { selectedDate = LocalDate.parse(event.date); editingEvent = event; showDialog = true }) {
+                                Icon(Icons.Rounded.Edit, contentDescription = "Editar compromisso", tint = Accent)
+                            }
                             IconButton(onClick = { scope.launch { PlannerReminders.cancel(context, 1_000_000L + event.id); dao.delete(event.id) } }) {
                                 Icon(Icons.Rounded.DeleteOutline, contentDescription = "Excluir compromisso", tint = Muted)
                             }
@@ -418,34 +422,48 @@ private fun CalendarScreen() {
     }
     if (showDialog) {
         AddEventDialog(
-            date = selectedDate.toString(),
-            onDismiss = { showDialog = false },
-            onSave = { title, time, duration, reminderMinutes ->
+            initialEvent = editingEvent,
+            date = (editingEvent?.date?.let { LocalDate.parse(it) } ?: selectedDate).toString(),
+            onDismiss = { showDialog = false; editingEvent = null },
+            onSave = { title, date, time, duration, reminderMinutes ->
                 scope.launch {
-                    val id = dao.insert(PlannerEvent(title = title, date = selectedDate.toString(), startTime = time, durationMinutes = duration, reminderMinutes = reminderMinutes))
-                    if (reminderMinutes > 0) {
-                        val eventAt = java.time.LocalDateTime.of(selectedDate, java.time.LocalTime.parse(time)).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-                        PlannerReminders.schedule(context, 1_000_000L + id, title, "Seu compromisso começa em $reminderMinutes minutos.", eventAt - reminderMinutes * 60_000L)
+                    val current = editingEvent
+                    val eventDate = LocalDate.parse(date)
+                    if (current == null) {
+                        val id = dao.insert(PlannerEvent(title = title, date = date, startTime = time, durationMinutes = duration, reminderMinutes = reminderMinutes))
+                        if (reminderMinutes > 0) {
+                            val eventAt = java.time.LocalDateTime.of(eventDate, java.time.LocalTime.parse(time)).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                            PlannerReminders.schedule(context, 1_000_000L + id, title, "Seu compromisso começa em $reminderMinutes minutos.", eventAt - reminderMinutes * 60_000L)
+                        }
+                    } else {
+                        PlannerReminders.cancel(context, 1_000_000L + current.id)
+                        dao.update(current.copy(title = title, date = date, startTime = time, durationMinutes = duration, reminderMinutes = reminderMinutes))
+                        if (reminderMinutes > 0) {
+                            val eventAt = java.time.LocalDateTime.of(eventDate, java.time.LocalTime.parse(time)).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                            PlannerReminders.schedule(context, 1_000_000L + current.id, title, "Seu compromisso começa em $reminderMinutes minutos.", eventAt - reminderMinutes * 60_000L)
+                        }
                     }
                 }
                 showDialog = false
+                editingEvent = null
             }
         )
     }
 }
 
 @Composable
-private fun AddEventDialog(date: String, onDismiss: () -> Unit, onSave: (String, String, Int, Int) -> Unit) {
-    var title by remember { mutableStateOf("") }
-    var time by remember { mutableStateOf("09:00") }
-    var duration by remember { mutableStateOf("60") }
-    var reminder by remember { mutableStateOf("10") }
+private fun AddEventDialog(initialEvent: PlannerEvent? = null, date: String, onDismiss: () -> Unit, onSave: (String, String, String, Int, Int) -> Unit) {
+    var title by remember(initialEvent?.id) { mutableStateOf(initialEvent?.title ?: "") }
+    var eventDate by remember(initialEvent?.id) { mutableStateOf(initialEvent?.date ?: date) }
+    var time by remember(initialEvent?.id) { mutableStateOf(initialEvent?.startTime ?: "09:00") }
+    var duration by remember(initialEvent?.id) { mutableStateOf((initialEvent?.durationMinutes ?: 60).toString()) }
+    var reminder by remember(initialEvent?.id) { mutableStateOf((initialEvent?.reminderMinutes ?: 10).toString()) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Novo compromisso", color = Ink, fontWeight = FontWeight.Bold) },
+        title = { Text(if (initialEvent == null) "Novo compromisso" else "Editar compromisso", color = Ink, fontWeight = FontWeight.Bold) },
         text = {
             Column {
-                Text("Data: ${LocalDate.parse(date).format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))}", color = Muted, fontSize = 12.sp)
+                OutlinedTextField(value = eventDate, onValueChange = { eventDate = it }, label = { Text("Data (AAAA-MM-DD)") }, singleLine = true)
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Nome do compromisso") }, singleLine = true)
                 OutlinedTextField(value = time, onValueChange = { time = it }, label = { Text("Horário (HH:mm)") }, singleLine = true)
@@ -457,9 +475,10 @@ private fun AddEventDialog(date: String, onDismiss: () -> Unit, onSave: (String,
             TextButton(onClick = {
                 val minutes = duration.toIntOrNull()
                 val validTime = runCatching { java.time.LocalTime.parse(time) }.isSuccess
+                val validDate = runCatching { LocalDate.parse(eventDate) }.isSuccess
                 val reminderValue = reminder.toIntOrNull()
-                if (title.isNotBlank() && minutes != null && minutes > 0 && validTime && reminderValue != null) onSave(title.trim(), time, minutes, reminderValue)
-            }) { Text("Salvar") }
+                if (title.isNotBlank() && minutes != null && minutes > 0 && validTime && validDate && reminderValue != null && reminderValue >= 0) onSave(title.trim(), eventDate, time, minutes, reminderValue)
+            }) { Text(if (initialEvent == null) "Salvar" else "Salvar alterações") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
         containerColor = Color.White
