@@ -107,7 +107,7 @@ interface PlannerTaskDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertTasks(items: List<PlannerTask>)
     @Query("DELETE FROM tasks") suspend fun clearTasks()
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(task: PlannerTask)
+    suspend fun insert(task: PlannerTask): Long
     @Update
     suspend fun update(task: PlannerTask)
     @Query("DELETE FROM tasks WHERE id = :taskId")
