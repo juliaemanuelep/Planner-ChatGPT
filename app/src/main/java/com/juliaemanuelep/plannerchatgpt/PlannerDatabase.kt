@@ -174,14 +174,43 @@ interface PlannerHabitDao {
     suspend fun deleteChecks(habitId: Long)
 }
 
-@Database(entities = [PlannerTask::class, PlannerEvent::class, PlannerGoal::class, PlannerGoalSubarea::class, PlannerGoalStep::class, PlannerHabit::class, PlannerHabitCheck::class], version = 6, exportSchema = false)
+
+@Entity(tableName = "financial_entries")
+data class PlannerFinanceEntry(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val amountCents: Long,
+    val type: String,
+    val category: String,
+    val date: String,
+    val note: String = ""
+)
+
+@Dao
+interface PlannerFinanceDao {
+    @Query("SELECT * FROM financial_entries ORDER BY date DESC, id DESC")
+    fun observeEntries(): Flow<List<PlannerFinanceEntry>>
+    @Query("SELECT * FROM financial_entries") suspend fun allEntries(): List<PlannerFinanceEntry>
+    @Insert suspend fun insert(entry: PlannerFinanceEntry)
+    @Query("DELETE FROM financial_entries WHERE id = :id") suspend fun delete(id: Long)
+    @Insert suspend fun insertEntries(items: List<PlannerFinanceEntry>)
+    @Query("DELETE FROM financial_entries") suspend fun clearEntries()
+}
+
+@Database(entities = [PlannerTask::class, PlannerEvent::class, PlannerGoal::class, PlannerGoalSubarea::class, PlannerGoalStep::class, PlannerHabit::class, PlannerHabitCheck::class, PlannerFinanceEntry::class], version = 7, exportSchema = false)
 abstract class PlannerDatabase : RoomDatabase() {
     abstract fun taskDao(): PlannerTaskDao
     abstract fun eventDao(): PlannerEventDao
     abstract fun goalDao(): PlannerGoalDao
     abstract fun habitDao(): PlannerHabitDao
+    abstract fun financeDao(): PlannerFinanceDao
 
     companion object {
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS financial_entries (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, title TEXT NOT NULL, amountCents INTEGER NOT NULL, type TEXT NOT NULL, category TEXT NOT NULL, date TEXT NOT NULL, note TEXT NOT NULL)")
+            }
+        }
         val MIGRATION_5_6 = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE tasks ADD COLUMN reminderAt INTEGER")
