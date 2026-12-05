@@ -361,7 +361,7 @@ private fun FinanceEntryDialog(initialEntry: PlannerFinanceEntry? = null, onDism
             TextButton(onClick = {
                 val cents = amount.replace(",", ".").toBigDecimalOrNull()?.movePointRight(2)?.toLong()
                 val validDate = runCatching { LocalDate.parse(date) }.isSuccess
-                if (title.isNotBlank() && cents != null && cents > 0 && validDate) onSave(title.trim(), cents, type, category, date, note.trim())
+                if (title.isNotBlank() && cents != null && cents > 0 && validDate) onSave(PlannerFinanceEntry(id = initialEntry?.id ?: 0L, title = title.trim(), amountCents = cents, type = type, category = category, date = date, note = note.trim()))
             }) { Text("Salvar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
