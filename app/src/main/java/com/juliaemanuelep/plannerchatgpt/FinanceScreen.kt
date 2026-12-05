@@ -28,13 +28,14 @@ fun FinanceScreen() {
     val context = LocalContext.current
     val db = remember {
         Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
-            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5, PlannerDatabase.MIGRATION_5_6, PlannerDatabase.MIGRATION_6_7, PlannerDatabase.MIGRATION_7_8, PlannerDatabase.MIGRATION_8_9, PlannerDatabase.MIGRATION_9_10)
+            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5, PlannerDatabase.MIGRATION_5_6, PlannerDatabase.MIGRATION_6_7, PlannerDatabase.MIGRATION_7_8, PlannerDatabase.MIGRATION_8_9, PlannerDatabase.MIGRATION_9_10, PlannerDatabase.MIGRATION_10_11)
             .build()
     }
     val dao = db.financeDao()
     val budgetDao = db.financeBudgetDao()
     val recurringDao = db.recurringBillDao()
     val savingsDao = db.savingsGoalDao()
+    val contributionDao = db.savingsContributionDao()
     val savingsGoals by savingsDao.observeGoals().collectAsState(initial = emptyList())
     val recurringBills by recurringDao.observeBills().collectAsState(initial = emptyList())
     val budgets by budgetDao.observeBudgets().collectAsState(initial = emptyList())
@@ -164,6 +165,7 @@ fun FinanceScreen() {
         } else {
             savingsGoals.forEach { goal ->
                 val progress = (goal.savedCents.toFloat() / goal.targetCents.toFloat()).coerceIn(0f, 1f)
+                val contributions by contributionDao.observeForGoal(goal.id).collectAsState(initial = emptyList())
                 Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -176,6 +178,16 @@ fun FinanceScreen() {
                         }
                         Spacer(Modifier.height(8.dp))
                         LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = Accent, trackColor = SoftAccent)
+                        if (contributions.isNotEmpty()) {
+                            Spacer(Modifier.height(7.dp))
+                            Text("Histórico de depósitos", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+                            contributions.forEach { item ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(item.date, color = Muted, fontSize = 10.sp)
+                                    Text("+ ${money.format(item.amountCents / 100.0)}", color = Color(0xFF23845A), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
                         Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                             TextButton(onClick = { contributionGoal = goal }) { Text("Adicionar valor", color = Accent, fontSize = 11.sp) }
                             TextButton(onClick = { scope.launch { savingsDao.delete(goal.id) } }) { Text("Excluir", color = Muted, fontSize = 11.sp) }
@@ -273,7 +285,13 @@ fun FinanceScreen() {
             goal = goal,
             onDismiss = { contributionGoal = null },
             onSave = { amount ->
-                scope.launch { savingsDao.update(goal.copy(savedCents = (goal.savedCents + amount).coerceAtMost(goal.targetCents))) }
+                scope.launch {
+                    val accepted = amount.coerceAtMost((goal.targetCents - goal.savedCents).coerceAtLeast(0))
+                    if (accepted > 0) {
+                        contributionDao.insert(PlannerSavingsContribution(goalId = goal.id, amountCents = accepted))
+                        savingsDao.update(goal.copy(savedCents = goal.savedCents + accepted))
+                    }
+                }
                 contributionGoal = null
             }
         )
