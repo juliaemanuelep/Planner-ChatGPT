@@ -19,7 +19,8 @@ data class PlannerTask(
     val title: String,
     val priority: String,
     val completed: Boolean = false,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val linkedGoalStepId: Long? = null
 )
 
 @Entity(tableName = "calendar_events")
@@ -30,6 +31,57 @@ data class PlannerEvent(
     val startTime: String,
     val durationMinutes: Int
 )
+
+
+@Entity(tableName = "goals")
+data class PlannerGoal(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val description: String = "",
+    val targetDate: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "goal_subareas")
+data class PlannerGoalSubarea(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val goalId: Long,
+    val title: String
+)
+
+@Entity(tableName = "goal_steps")
+data class PlannerGoalStep(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val goalId: Long,
+    val title: String,
+    val completed: Boolean = false,
+    val linkedTaskId: Long? = null,
+    val completedAt: Long? = null
+)
+
+@Dao
+interface PlannerGoalDao {
+    @Query("SELECT * FROM goals ORDER BY createdAt DESC")
+    fun observeGoals(): Flow<List<PlannerGoal>>
+    @Query("SELECT * FROM goal_subareas WHERE goalId = :goalId ORDER BY id")
+    fun observeSubareas(goalId: Long): Flow<List<PlannerGoalSubarea>>
+    @Query("SELECT * FROM goal_steps WHERE goalId = :goalId ORDER BY id")
+    fun observeSteps(goalId: Long): Flow<List<PlannerGoalStep>>
+    @Insert
+    suspend fun insertGoal(goal: PlannerGoal): Long
+    @Insert
+    suspend fun insertSubarea(subarea: PlannerGoalSubarea)
+    @Insert
+    suspend fun insertStep(step: PlannerGoalStep)
+    @Update
+    suspend fun updateStep(step: PlannerGoalStep)
+    @Query("DELETE FROM goals WHERE id = :goalId")
+    suspend fun deleteGoal(goalId: Long)
+    @Query("DELETE FROM goal_steps WHERE goalId = :goalId")
+    suspend fun deleteStepsForGoal(goalId: Long)
+    @Query("DELETE FROM goal_subareas WHERE goalId = :goalId")
+    suspend fun deleteSubareasForGoal(goalId: Long)
+}
 
 @Dao
 interface PlannerTaskDao {
@@ -55,12 +107,21 @@ interface PlannerEventDao {
     suspend fun delete(eventId: Long)
 }
 
-@Database(entities = [PlannerTask::class, PlannerEvent::class], version = 2, exportSchema = false)
+@Database(entities = [PlannerTask::class, PlannerEvent::class, PlannerGoal::class, PlannerGoalSubarea::class, PlannerGoalStep::class], version = 3, exportSchema = false)
 abstract class PlannerDatabase : RoomDatabase() {
     abstract fun taskDao(): PlannerTaskDao
     abstract fun eventDao(): PlannerEventDao
+    abstract fun goalDao(): PlannerGoalDao
 
     companion object {
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tasks ADD COLUMN linkedGoalStepId INTEGER")
+                db.execSQL("CREATE TABLE IF NOT EXISTS goals (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL, targetDate TEXT NOT NULL, createdAt INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS goal_subareas (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, goalId INTEGER NOT NULL, title TEXT NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS goal_steps (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, goalId INTEGER NOT NULL, title TEXT NOT NULL, completed INTEGER NOT NULL, linkedTaskId INTEGER, completedAt INTEGER)")
+            }
+        }
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS calendar_events (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, title TEXT NOT NULL, date TEXT NOT NULL, startTime TEXT NOT NULL, durationMinutes INTEGER NOT NULL)")
