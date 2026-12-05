@@ -174,7 +174,7 @@ private fun PlannerApp() {
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = if (selectedTab == 0) "Seu dia,\\nmais organizado." else tabs[selectedTab].label,
+                    text = if (selectedTab == 0) "Seu dia,\nmais organizado." else tabs[selectedTab].label,
                     fontSize = 30.sp,
                     lineHeight = 36.sp,
                     fontWeight = FontWeight.Bold,
@@ -308,7 +308,7 @@ private fun CalendarScreen() {
                 ) { Text(option) }
             }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             TextButton(onClick = {
                 selectedDate = when (mode) {
@@ -351,7 +351,7 @@ private fun CalendarScreen() {
                             val hasEvent = events.any { it.date == date.toString() }
                             Button(
                                 onClick = { selectedDate = date; mode = "Dia" },
-                                modifier = Modifier.weight(1f).height(38.dp),
+                                modifier = Modifier.weight(1f).height(34.dp),
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = if (date == selectedDate) Accent else if (hasEvent) SoftAccent else Color.White,
@@ -363,7 +363,7 @@ private fun CalendarScreen() {
                     repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(7.dp))
         } else if (mode == "Semana") {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
                 (0..6).forEach { offset ->
