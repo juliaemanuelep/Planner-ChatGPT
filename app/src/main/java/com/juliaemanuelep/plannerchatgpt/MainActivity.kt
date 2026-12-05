@@ -504,6 +504,7 @@ private fun GoalsScreen() {
     var goalSearch by remember { mutableStateOf("") }
     var goalFilter by remember { mutableStateOf("Todas") }
     var showGoalDialog by remember { mutableStateOf(false) }
+    var editingGoal by remember { mutableStateOf<PlannerGoal?>(null) }
     var showItemDialog by remember { mutableStateOf(false) }
     var itemType by remember { mutableStateOf("Etapa") }
 
@@ -525,6 +526,7 @@ private fun GoalsScreen() {
                     Icon(Icons.Rounded.Add, contentDescription = "Nova meta")
                 }
             } else {
+                TextButton(onClick = { editingGoal = selectedGoal; showGoalDialog = true }) { Text("Editar") }
                 TextButton(onClick = { selectedGoalId = null }) { Text("Voltar") }
             }
         }
@@ -635,9 +637,14 @@ private fun GoalsScreen() {
         }
     }
     if (showGoalDialog) {
-        GoalDialog(onDismiss = { showGoalDialog = false }, onSave = { title, description ->
-            scope.launch { selectedGoalId = dao.insertGoal(PlannerGoal(title = title, description = description)) }
+        GoalDialog(initialGoal = editingGoal, onDismiss = { showGoalDialog = false; editingGoal = null }, onSave = { title, description ->
+            scope.launch {
+                val current = editingGoal
+                if (current == null) selectedGoalId = dao.insertGoal(PlannerGoal(title = title, description = description))
+                else dao.updateGoal(current.copy(title = title, description = description))
+            }
             showGoalDialog = false
+            editingGoal = null
         })
     }
     if (showItemDialog && selectedGoal != null) {
@@ -652,19 +659,19 @@ private fun GoalsScreen() {
 }
 
 @Composable
-private fun GoalDialog(onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
-    var title by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
+private fun GoalDialog(initialGoal: PlannerGoal? = null, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
+    var title by remember(initialGoal?.id) { mutableStateOf(initialGoal?.title ?: "") }
+    var description by remember(initialGoal?.id) { mutableStateOf(initialGoal?.description ?: "") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Nova meta", color = Ink) },
+        title = { Text(if (initialGoal == null) "Nova meta" else "Editar meta", color = Ink) },
         text = {
             Column {
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Nome da meta") }, singleLine = true)
                 OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Descrição (opcional)") })
             }
         },
-        confirmButton = { TextButton(onClick = { if (title.isNotBlank()) onSave(title.trim(), description.trim()) }, enabled = title.isNotBlank()) { Text("Criar") } },
+        confirmButton = { TextButton(onClick = { if (title.isNotBlank()) onSave(title.trim(), description.trim()) }, enabled = title.isNotBlank()) { Text(if (initialGoal == null) "Criar" else "Salvar alterações") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
         containerColor = Color.White
     )
