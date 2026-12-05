@@ -1,5 +1,7 @@
 package com.juliaemanuelep.plannerchatgpt
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -46,6 +48,20 @@ fun FinanceScreen() {
     val expenses = monthEntries.filter { it.type == "Despesa" }.sumOf { it.amountCents }
     val money = remember { NumberFormat.getCurrencyInstance(Locale("pt", "BR")) }
     val dateFormat = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+    val exportCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
+                    writer.write("Data;Tipo;Descrição;Categoria;Valor;Observação\\n")
+                    monthEntries.sortedBy { it.date }.forEach { entry ->
+                        val safe = listOf(entry.date, entry.type, entry.title, entry.category, "%.2f".format(Locale.US, entry.amountCents / 100.0), entry.note)
+                            .map { it.replace("\\r", " ").replace("\\n", " ").replace(";", ",") }
+                        writer.write(safe.joinToString(";") + "\\n")
+                    }
+                }
+            }
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         Text("RESUMO DO MÊS", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
@@ -154,6 +170,10 @@ fun FinanceScreen() {
             }
         }
         Spacer(Modifier.height(12.dp))
+        OutlinedButton(onClick = { exportCsv.launch("meu-planner-${month}.csv") }, modifier = Modifier.fillMaxWidth()) {
+            Text("Exportar lançamentos do mês (CSV)", color = Accent)
+        }
+        Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
                 Text("Lançamentos", color = Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
