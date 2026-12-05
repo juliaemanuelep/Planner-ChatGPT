@@ -498,9 +498,11 @@ private fun GoalsScreen() {
     val dao = database.goalDao()
     val taskDao = database.taskDao()
     val goals by dao.observeGoals().collectAsState(initial = emptyList())
+    val allGoalSteps by dao.observeAllSteps().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var selectedGoalId by remember { mutableStateOf<Long?>(null) }
     var goalSearch by remember { mutableStateOf("") }
+    var goalFilter by remember { mutableStateOf("Todas") }
     var showGoalDialog by remember { mutableStateOf(false) }
     var showItemDialog by remember { mutableStateOf(false) }
     var itemType by remember { mutableStateOf("Etapa") }
@@ -533,7 +535,24 @@ private fun GoalsScreen() {
             } else {
                 OutlinedTextField(value = goalSearch, onValueChange = { goalSearch = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Buscar meta") }, placeholder = { Text("Digite o nome ou descrição") })
                 Spacer(Modifier.height(8.dp))
-                val visibleGoals = goals.filter { it.title.contains(goalSearch, ignoreCase = true) || it.description.contains(goalSearch, ignoreCase = true) }
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf("Todas", "Em andamento", "Concluídas").forEach { option ->
+                        TextButton(onClick = { goalFilter = option }, modifier = Modifier.weight(1f)) {
+                            Text(option, color = if (goalFilter == option) Accent else Muted, fontSize = 10.sp, fontWeight = if (goalFilter == option) FontWeight.Bold else FontWeight.Normal)
+                        }
+                    }
+                }
+                val visibleGoals = goals.filter { goal ->
+                    val matchesSearch = goal.title.contains(goalSearch, ignoreCase = true) || goal.description.contains(goalSearch, ignoreCase = true)
+                    val goalStepsForFilter = allGoalSteps.filter { it.goalId == goal.id }
+                    val isCompleted = goalStepsForFilter.isNotEmpty() && goalStepsForFilter.all { it.completed }
+                    val matchesFilter = when (goalFilter) {
+                        "Em andamento" -> !isCompleted
+                        "Concluídas" -> isCompleted
+                        else -> true
+                    }
+                    matchesSearch && matchesFilter
+                }
                 if (visibleGoals.isEmpty()) InfoCard("Nenhuma meta encontrada", "Tente outro termo de busca.")
                 else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(visibleGoals, key = { it.id }) { goal ->
