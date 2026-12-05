@@ -75,6 +75,10 @@ class PlannerReminderReceiver : BroadcastReceiver() {
                     db.taskDao().allTasks().filter { !it.completed && it.reminderAt != null }.forEach { task ->
                         PlannerReminders.schedule(context, task.id, task.title, "Lembrete de tarefa", task.reminderAt!!)
                     }
+                    db.eventDao().allEvents().filter { it.reminderMinutes > 0 }.forEach { event ->
+                        val eventAt = java.time.LocalDateTime.of(LocalDate.parse(event.date), LocalTime.parse(event.startTime)).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        PlannerReminders.schedule(context, 1_000_000L + event.id, event.title, "Seu compromisso começa em ${event.reminderMinutes} minutos.", eventAt - event.reminderMinutes * 60_000L)
+                    }
                     db.close()
                 } finally {
                     pending.finish()
