@@ -187,8 +187,14 @@ fun FinanceScreen() {
                             Text("Histórico de depósitos", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
                             contributions.forEach { item ->
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(item.date, color = Muted, fontSize = 10.sp)
+                                    Text(item.date, color = Muted, fontSize = 10.sp, modifier = Modifier.weight(1f))
                                     Text("+ ${money.format(item.amountCents / 100.0)}", color = Color(0xFF23845A), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            contributionDao.delete(item.id)
+                                            savingsDao.update(goal.copy(savedCents = (goal.savedCents - item.amountCents).coerceAtLeast(0L)))
+                                        }
+                                    }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) { Text("Excluir", color = Muted, fontSize = 9.sp) }
                                 }
                             }
                         }
