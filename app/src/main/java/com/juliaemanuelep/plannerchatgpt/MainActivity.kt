@@ -155,7 +155,7 @@ private fun PlannerApp() {
                                 task.linkedGoalStepId?.let { stepId ->
                                     val goalDao = Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
                                         .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3).build().goalDao()
-                                    goalDao.observeStepsForOne(stepId)?.let { step ->
+                                    goalDao.getStep(stepId)?.let { step ->
                                         goalDao.updateStep(step.copy(completed = checked, completedAt = if (checked) System.currentTimeMillis() else null))
                                     }
                                 }
