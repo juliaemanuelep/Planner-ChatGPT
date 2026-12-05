@@ -109,13 +109,59 @@ interface PlannerEventDao {
     suspend fun delete(eventId: Long)
 }
 
-@Database(entities = [PlannerTask::class, PlannerEvent::class, PlannerGoal::class, PlannerGoalSubarea::class, PlannerGoalStep::class], version = 3, exportSchema = false)
+
+@Entity(tableName = "habits")
+data class PlannerHabit(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val frequency: String,
+    val area: String,
+    val customDays: String = ""
+)
+
+@Entity(tableName = "habit_checks", primaryKeys = ["habitId", "date"])
+data class PlannerHabitCheck(
+    val habitId: Long,
+    val date: String,
+    val completedAt: Long = System.currentTimeMillis()
+)
+
+@Dao
+interface PlannerHabitDao {
+    @Query("SELECT * FROM habits ORDER BY title COLLATE NOCASE")
+    fun observeHabits(): Flow<List<PlannerHabit>>
+    @Query("SELECT * FROM habit_checks WHERE date >= :start AND date <= :end ORDER BY date DESC")
+    fun observeChecks(start: String, end: String): Flow<List<PlannerHabitCheck>>
+    @Query("SELECT * FROM habit_checks WHERE habitId = :habitId ORDER BY date DESC")
+    fun observeHistory(habitId: Long): Flow<List<PlannerHabitCheck>>
+    @Query("SELECT * FROM habit_checks WHERE habitId = :habitId AND date = :date LIMIT 1")
+    suspend fun getCheck(habitId: Long, date: String): PlannerHabitCheck?
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertHabit(habit: PlannerHabit)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun mark(check: PlannerHabitCheck)
+    @Query("DELETE FROM habit_checks WHERE habitId = :habitId AND date = :date")
+    suspend fun unmark(habitId: Long, date: String)
+    @Query("DELETE FROM habits WHERE id = :habitId")
+    suspend fun deleteHabit(habitId: Long)
+    @Query("DELETE FROM habit_checks WHERE habitId = :habitId")
+    suspend fun deleteChecks(habitId: Long)
+}
+
+@Database(entities = [PlannerTask::class, PlannerEvent::class, PlannerGoal::class, PlannerGoalSubarea::class, PlannerGoalStep::class, PlannerHabit::class, PlannerHabitCheck::class], version = 4, exportSchema = false)
 abstract class PlannerDatabase : RoomDatabase() {
     abstract fun taskDao(): PlannerTaskDao
     abstract fun eventDao(): PlannerEventDao
     abstract fun goalDao(): PlannerGoalDao
+    abstract fun habitDao(): PlannerHabitDao
 
     companion object {
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS habits (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, title TEXT NOT NULL, frequency TEXT NOT NULL, area TEXT NOT NULL, customDays TEXT NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS habit_checks (habitId INTEGER NOT NULL, date TEXT NOT NULL, completedAt INTEGER NOT NULL, PRIMARY KEY(habitId, date))")
+            }
+        }
         val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE tasks ADD COLUMN linkedGoalStepId INTEGER")
