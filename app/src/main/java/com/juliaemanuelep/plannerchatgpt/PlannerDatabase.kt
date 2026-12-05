@@ -70,6 +70,15 @@ interface PlannerGoalDao {
     fun observeSteps(goalId: Long): Flow<List<PlannerGoalStep>>
     @Query("SELECT * FROM goal_steps ORDER BY id")
     fun observeAllSteps(): Flow<List<PlannerGoalStep>>
+    @Query("SELECT * FROM goals") suspend fun allGoals(): List<PlannerGoal>
+    @Query("SELECT * FROM goal_subareas") suspend fun allSubareas(): List<PlannerGoalSubarea>
+    @Query("SELECT * FROM goal_steps") suspend fun allSteps(): List<PlannerGoalStep>
+    @Insert suspend fun insertGoals(items: List<PlannerGoal>)
+    @Insert suspend fun insertSubareas(items: List<PlannerGoalSubarea>)
+    @Insert suspend fun insertSteps(items: List<PlannerGoalStep>)
+    @Query("DELETE FROM goal_steps") suspend fun clearSteps()
+    @Query("DELETE FROM goal_subareas") suspend fun clearSubareas()
+    @Query("DELETE FROM goals") suspend fun clearGoals()
     @Insert
     suspend fun insertGoal(goal: PlannerGoal): Long
     @Insert
@@ -92,6 +101,9 @@ interface PlannerGoalDao {
 interface PlannerTaskDao {
     @Query("SELECT * FROM tasks ORDER BY completed ASC, createdAt DESC")
     fun observeAll(): Flow<List<PlannerTask>>
+    @Query("SELECT * FROM tasks") suspend fun allTasks(): List<PlannerTask>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertTasks(items: List<PlannerTask>)
+    @Query("DELETE FROM tasks") suspend fun clearTasks()
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(task: PlannerTask)
     @Update
@@ -106,6 +118,9 @@ interface PlannerEventDao {
     fun observeForDate(date: String): Flow<List<PlannerEvent>>
     @Query("SELECT * FROM calendar_events WHERE date >= :start AND date <= :end ORDER BY date ASC, startTime ASC")
     fun observeBetween(start: String, end: String): Flow<List<PlannerEvent>>
+    @Query("SELECT * FROM calendar_events") suspend fun allEvents(): List<PlannerEvent>
+    @Insert suspend fun insertEvents(items: List<PlannerEvent>)
+    @Query("DELETE FROM calendar_events") suspend fun clearEvents()
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(event: PlannerEvent)
     @Query("DELETE FROM calendar_events WHERE id = :eventId")
@@ -133,6 +148,12 @@ data class PlannerHabitCheck(
 interface PlannerHabitDao {
     @Query("SELECT * FROM habits ORDER BY title COLLATE NOCASE")
     fun observeHabits(): Flow<List<PlannerHabit>>
+    @Query("SELECT * FROM habits") suspend fun allHabits(): List<PlannerHabit>
+    @Query("SELECT * FROM habit_checks") suspend fun allChecks(): List<PlannerHabitCheck>
+    @Insert suspend fun insertHabits(items: List<PlannerHabit>)
+    @Insert suspend fun insertChecks(items: List<PlannerHabitCheck>)
+    @Query("DELETE FROM habit_checks") suspend fun clearChecks()
+    @Query("DELETE FROM habits") suspend fun clearHabits()
     @Query("SELECT * FROM habit_checks WHERE date >= :start AND date <= :end ORDER BY date DESC")
     fun observeChecks(start: String, end: String): Flow<List<PlannerHabitCheck>>
     @Query("SELECT * FROM habit_checks WHERE habitId = :habitId ORDER BY date DESC")
