@@ -108,7 +108,7 @@ private fun PlannerApp() {
             context.applicationContext,
             PlannerDatabase::class.java,
             "meu-planner.db"
-        ).addMigrations(PlannerDatabase.MIGRATION_1_2).build().taskDao()
+        ).addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3).build().taskDao()
     }
     val tasks by dao.observeAll().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
@@ -150,13 +150,23 @@ private fun PlannerApp() {
                         tasks = tasks,
                         onAddClick = { showAddTask = true },
                         onToggle = { task, checked ->
-                            scope.launch { dao.update(task.copy(completed = checked)) }
+                            scope.launch {
+                                dao.update(task.copy(completed = checked))
+                                task.linkedGoalStepId?.let { stepId ->
+                                    val goalDao = Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
+                                        .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3).build().goalDao()
+                                    goalDao.observeStepsForOne(stepId)?.let { step ->
+                                        goalDao.updateStep(step.copy(completed = checked, completedAt = if (checked) System.currentTimeMillis() else null))
+                                    }
+                                }
+                            }
                         },
                         onDelete = { id ->
                             scope.launch { dao.delete(id) }
                         }
                     )
                     2 -> CalendarScreen()
+                    3 -> GoalsScreen()
                     else -> {
                         Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                             InfoCard(
@@ -375,6 +385,178 @@ private fun AddEventDialog(date: String, onDismiss: () -> Unit, onSave: (String,
                 if (title.isNotBlank() && minutes != null && minutes > 0 && validTime) onSave(title.trim(), time, minutes)
             }) { Text("Salvar") }
         },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        containerColor = Color.White
+    )
+}
+
+
+@Composable
+private fun GoalsScreen() {
+    val context = LocalContext.current
+    val database = remember {
+        Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
+            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3).build()
+    }
+    val dao = database.goalDao()
+    val taskDao = database.taskDao()
+    val goals by dao.observeGoals().collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    var selectedGoalId by remember { mutableStateOf<Long?>(null) }
+    var showGoalDialog by remember { mutableStateOf(false) }
+    var showItemDialog by remember { mutableStateOf(false) }
+    var itemType by remember { mutableStateOf("Etapa") }
+
+    val selectedGoal = goals.firstOrNull { it.id == selectedGoalId }
+    val steps by (selectedGoalId?.let { dao.observeSteps(it) } ?: kotlinx.coroutines.flow.flowOf(emptyList()))
+        .collectAsState(initial = emptyList())
+    val subareas by (selectedGoalId?.let { dao.observeSubareas(it) } ?: kotlinx.coroutines.flow.flowOf(emptyList()))
+        .collectAsState(initial = emptyList())
+    val progress = if (steps.isEmpty()) 0 else (steps.count { it.completed } * 100 / steps.size)
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(if (selectedGoal == null) "Seus objetivos" else selectedGoal.title, color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (selectedGoal == null) "${goals.size} metas cadastradas" else "Acompanhe suas etapas e evolução", color = Muted, fontSize = 12.sp)
+            }
+            if (selectedGoal == null) {
+                FloatingActionButton(onClick = { showGoalDialog = true }, containerColor = Accent, contentColor = Color.White) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Nova meta")
+                }
+            } else {
+                TextButton(onClick = { selectedGoalId = null }) { Text("Voltar") }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        if (selectedGoal == null) {
+            if (goals.isEmpty()) {
+                InfoCard("Transforme planos em metas", "Crie um objetivo, adicione etapas e acompanhe seu progresso.")
+            } else {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(goals, key = { it.id }) { goal ->
+                        val goalSteps by dao.observeSteps(goal.id).collectAsState(initial = emptyList())
+                        val done = goalSteps.count { it.completed }
+                        val percent = if (goalSteps.isEmpty()) 0 else done * 100 / goalSteps.size
+                        Card(onClick = { selectedGoalId = goal.id }, colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp)) {
+                                Text(goal.title, color = Ink, fontWeight = FontWeight.SemiBold)
+                                if (goal.description.isNotBlank()) Text(goal.description, color = Muted, fontSize = 12.sp)
+                                Spacer(Modifier.height(10.dp))
+                                androidx.compose.material3.LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth(), color = Accent, trackColor = SoftAccent)
+                                Spacer(Modifier.height(5.dp))
+                                Text("$percent% • $done de ${goalSteps.size} etapas concluídas", color = Muted, fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text("Progresso da meta", color = Muted, fontSize = 12.sp)
+                            Text("$progress%", color = Accent, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                            androidx.compose.material3.LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth(), color = Accent, trackColor = SoftAccent)
+                            Text("${steps.count { it.completed }} de ${steps.size} etapas concluídas", color = Muted, fontSize = 11.sp)
+                        }
+                    }
+                }
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Subáreas", color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { itemType = "Subárea"; showItemDialog = true }) { Text("+ Adicionar") }
+                    }
+                }
+                if (subareas.isEmpty()) item { Text("Nenhuma subárea cadastrada.", color = Muted, fontSize = 12.sp) }
+                items(subareas, key = { "sub${it.id}" }) { sub ->
+                    InfoCard(sub.title, "Subárea vinculada a esta meta")
+                }
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Etapas", color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { itemType = "Etapa"; showItemDialog = true }) { Text("+ Adicionar") }
+                    }
+                }
+                if (steps.isEmpty()) item { Text("Adicione etapas para acompanhar o progresso.", color = Muted, fontSize = 12.sp) }
+                items(steps, key = { "step${it.id}" }) { step ->
+                    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = step.completed, onCheckedChange = { checked ->
+                                    scope.launch { dao.updateStep(step.copy(completed = checked, completedAt = if (checked) System.currentTimeMillis() else null)) }
+                                })
+                                Column(Modifier.weight(1f)) {
+                                    Text(step.title, color = if (step.completed) Muted else Ink, textDecoration = if (step.completed) TextDecoration.LineThrough else TextDecoration.None, fontWeight = FontWeight.Medium)
+                                    if (step.completedAt != null) Text("Concluída em " + java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale("pt", "BR")).format(java.util.Date(step.completedAt)), color = Muted, fontSize = 10.sp)
+                                }
+                                if (step.linkedTaskId == null && !step.completed) {
+                                    TextButton(onClick = {
+                                        scope.launch { taskDao.insert(PlannerTask(title = step.title, priority = "Média", linkedGoalStepId = step.id)) }
+                                    }) { Text("Virar tarefa", fontSize = 10.sp) }
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
+                    TextButton(onClick = {
+                        scope.launch {
+                            dao.deleteStepsForGoal(selectedGoal.id)
+                            dao.deleteSubareasForGoal(selectedGoal.id)
+                            dao.deleteGoal(selectedGoal.id)
+                            selectedGoalId = null
+                        }
+                    }) { Text("Excluir meta", color = Color(0xFFB3261E)) }
+                }
+            }
+        }
+    }
+    if (showGoalDialog) {
+        GoalDialog(onDismiss = { showGoalDialog = false }, onSave = { title, description ->
+            scope.launch { selectedGoalId = dao.insertGoal(PlannerGoal(title = title, description = description)) }
+            showGoalDialog = false
+        })
+    }
+    if (showItemDialog && selectedGoal != null) {
+        SimpleGoalItemDialog(title = "Nova $itemType", onDismiss = { showItemDialog = false }, onSave = { value ->
+            scope.launch {
+                if (itemType == "Etapa") dao.insertStep(PlannerGoalStep(goalId = selectedGoal.id, title = value))
+                else dao.insertSubarea(PlannerGoalSubarea(goalId = selectedGoal.id, title = value))
+            }
+            showItemDialog = false
+        })
+    }
+}
+
+@Composable
+private fun GoalDialog(onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
+    var title by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Nova meta", color = Ink) },
+        text = {
+            Column {
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Nome da meta") }, singleLine = true)
+                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Descrição (opcional)") })
+            }
+        },
+        confirmButton = { TextButton(onClick = { if (title.isNotBlank()) onSave(title.trim(), description.trim()) }, enabled = title.isNotBlank()) { Text("Criar") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        containerColor = Color.White
+    )
+}
+
+@Composable
+private fun SimpleGoalItemDialog(title: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var value by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, color = Ink) },
+        text = { OutlinedTextField(value = value, onValueChange = { value = it }, label = { Text("Nome") }, singleLine = true) },
+        confirmButton = { TextButton(onClick = { if (value.isNotBlank()) onSave(value.trim()) }, enabled = value.isNotBlank()) { Text("Adicionar") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
         containerColor = Color.White
     )
