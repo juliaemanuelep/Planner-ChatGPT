@@ -73,6 +73,32 @@ private val Canvas = Color(0xFFFBF8FF)
 private val Accent = Color(0xFF7138C8)
 private val SoftAccent = Color(0xFFF0E8FB)
 
+private fun isHabitScheduledOn(habit: PlannerHabit, date: LocalDate): Boolean {
+    return when (habit.frequency) {
+        "Todos os dias" -> true
+        "Dias úteis" -> date.dayOfWeek.value <= 5
+        "3 vezes/semana", "5 vezes/semana", "1 vez/semana" -> true
+        "Personalizada" -> {
+            val aliases = mapOf("SEG" to 1, "SEGUNDA" to 1, "SEGUNDA-FEIRA" to 1, "TER" to 2, "TERCA" to 2, "TERÇA" to 2, "TERCA-FEIRA" to 2, "TERÇA-FEIRA" to 2, "QUA" to 3, "QUARTA" to 3, "QUARTA-FEIRA" to 3, "QUI" to 4, "QUINTA" to 4, "QUINTA-FEIRA" to 4, "SEX" to 5, "SEXTA" to 5, "SEXTA-FEIRA" to 5, "SAB" to 6, "SÁB" to 6, "SABADO" to 6, "SÁBADO" to 6, "DOM" to 7, "DOMINGO" to 7)
+            habit.customDays.split(",", ";", "/").map { it.trim().uppercase() }.mapNotNull { aliases[it] }.contains(date.dayOfWeek.value)
+        }
+        else -> true
+    }
+}
+private fun expectedHabitOccurrences(habit: PlannerHabit, monthStart: LocalDate, throughDate: LocalDate): Int {
+    if (throughDate.isBefore(monthStart)) return 0
+    val days = (1..throughDate.dayOfMonth).map { monthStart.withDayOfMonth(it) }
+    return when (habit.frequency) {
+        "Todos os dias" -> days.size
+        "Dias úteis" -> days.count { it.dayOfWeek.value <= 5 }
+        "3 vezes/semana" -> kotlin.math.ceil(days.size * 3.0 / 7.0).toInt()
+        "5 vezes/semana" -> kotlin.math.ceil(days.size * 5.0 / 7.0).toInt()
+        "1 vez/semana" -> kotlin.math.ceil(days.size / 7.0).toInt()
+        "Personalizada" -> days.count { isHabitScheduledOn(habit, it) }
+        else -> days.size
+    }
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -620,11 +646,12 @@ private fun HabitsScreen() {
         }
         Text(selectedDate.format(DateTimeFormatter.ofPattern("EEEE, dd 'de' MMMM", java.util.Locale("pt", "BR"))), color = Muted, fontSize = 11.sp)
         Spacer(Modifier.height(8.dp))
-        val completedToday = habits.count { habit -> checks.any { it.habitId == habit.id && it.date == selectedDate.toString() } }
-        val dailyPercent = if (habits.isEmpty()) 0 else completedToday * 100 / habits.size
+        val scheduledToday = habits.filter { isHabitScheduledOn(it, selectedDate) }
+        val completedToday = scheduledToday.count { habit -> checks.any { it.habitId == habit.id && it.date == selectedDate.toString() } }
+        val dailyPercent = if (scheduledToday.isEmpty()) 0 else completedToday * 100 / scheduledToday.size
         Card(colors = CardDefaults.cardColors(containerColor = SoftAccent), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp)) {
-                Text("$completedToday de ${habits.size} hábitos concluídos • $dailyPercent%", color = Ink, fontWeight = FontWeight.SemiBold)
+                Text(if (scheduledToday.isEmpty()) "Nenhum hábito programado para este dia" else "$completedToday de ${scheduledToday.size} hábitos programados concluídos • $dailyPercent%", color = Ink, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(7.dp))
                 androidx.compose.material3.LinearProgressIndicator(progress = { dailyPercent / 100f }, modifier = Modifier.fillMaxWidth(), color = Accent, trackColor = Color.White)
             }
@@ -638,21 +665,18 @@ private fun HabitsScreen() {
                     val habitChecks = checks.filter { it.habitId == habit.id }
                     val marked = habitChecks.any { it.date == selectedDate.toString() }
                     val monthlyCount = habitChecks.size
-                    val expected = when (habit.frequency) {
-                        "Todos os dias" -> selectedDate.lengthOfMonth()
-                        "Dias úteis" -> (1..selectedDate.lengthOfMonth()).count { monthStart.withDayOfMonth(it).dayOfWeek.value <= 5 }
-                        "3 vezes/semana" -> (selectedDate.lengthOfMonth() * 3 / 7).coerceAtLeast(1)
-                        "5 vezes/semana" -> (selectedDate.lengthOfMonth() * 5 / 7).coerceAtLeast(1)
-                        "1 vez/semana" -> (selectedDate.lengthOfMonth() / 7).coerceAtLeast(1)
-                        else -> selectedDate.lengthOfMonth()
-                    }
+                    val expected = expectedHabitOccurrences(habit, monthStart, selectedDate)
                     val monthPercent = if (expected == 0) 0 else (monthlyCount * 100 / expected).coerceAtMost(100)
                     val streak = run {
                         var cursor = selectedDate
                         var count = 0
-                        while (checks.any { it.habitId == habit.id && it.date == cursor.toString() } && count < 366) {
-                            count++
+                        var scanned = 0
+                        while (scanned < 366 && count < 366) {
+                            if (isHabitScheduledOn(habit, cursor)) {
+                                if (checks.any { it.habitId == habit.id && it.date == cursor.toString() }) count++ else break
+                            }
                             cursor = cursor.minusDays(1)
+                            scanned++
                         }
                         count
                     }
