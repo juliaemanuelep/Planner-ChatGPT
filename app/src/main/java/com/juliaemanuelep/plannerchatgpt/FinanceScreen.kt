@@ -65,6 +65,31 @@ fun FinanceScreen() {
         }
         Spacer(Modifier.height(16.dp))
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text("Orçamento por categoria", color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
+            TextButton(onClick = { showBudgetDialog = true }) { Text("Definir limite", color = Accent) }
+        }
+        val monthBudgets = budgets.filter { it.month == month.toString() }
+        if (monthBudgets.isEmpty()) {
+            FinanceInfoCard("Planeje seus gastos", "Defina um limite mensal para cada categoria e acompanhe quanto já utilizou.")
+        } else {
+            monthBudgets.forEach { budget ->
+                val spent = monthEntries.filter { it.type == "Despesa" && it.category == budget.category }.sumOf { it.amountCents }
+                val fraction = (spent.toFloat() / budget.amountCents.toFloat()).coerceIn(0f, 1f)
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(13.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(budget.category, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            Text(money.format(spent / 100.0) + " / " + money.format(budget.amountCents / 100.0), color = if (spent > budget.amountCents) Color(0xFFC14B62) else Muted, fontSize = 10.sp)
+                        }
+                        Spacer(Modifier.height(7.dp))
+                        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth(), color = if (spent > budget.amountCents) Color(0xFFC14B62) else Accent, trackColor = SoftAccent)
+                    }
+                }
+                Spacer(Modifier.height(7.dp))
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
                 Text("Lançamentos", color = Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 Text("Movimentações de " + month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale("pt", "BR"))), color = Muted, fontSize = 11.sp)
