@@ -3,6 +3,11 @@ package com.juliaemanuelep.plannerchatgpt
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.ui.platform.LocalContext
+import androidx.room.Room
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,7 +49,6 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -61,13 +65,6 @@ private val Muted = Color(0xFF81758F)
 private val Canvas = Color(0xFFFBF8FF)
 private val Accent = Color(0xFF7138C8)
 private val SoftAccent = Color(0xFFF0E8FB)
-
-private data class PlannerTask(
-    val id: Int,
-    val title: String,
-    val priority: String,
-    val completed: Boolean = false
-)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -103,8 +100,16 @@ private fun PlannerApp() {
         PlannerTab("Hábitos", Icons.Rounded.Repeat)
     )
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tasks = remember { mutableStateListOf<PlannerTask>() }
-    var nextTaskId by remember { mutableIntStateOf(1) }
+    val context = LocalContext.current
+    val dao = remember {
+        Room.databaseBuilder(
+            context.applicationContext,
+            PlannerDatabase::class.java,
+            "meu-planner.db"
+        ).build().taskDao()
+    }
+    val tasks by dao.observeAll().collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
     var showAddTask by remember { mutableStateOf(false) }
 
     Surface(modifier = Modifier.fillMaxSize(), color = Canvas) {
@@ -142,11 +147,12 @@ private fun PlannerApp() {
                     1 -> TasksScreen(
                         tasks = tasks,
                         onAddClick = { showAddTask = true },
-                        onToggle = { id, checked ->
-                            val index = tasks.indexOfFirst { it.id == id }
-                            if (index >= 0) tasks[index] = tasks[index].copy(completed = checked)
+                        onToggle = { task, checked ->
+                            scope.launch { dao.update(task.copy(completed = checked)) }
                         },
-                        onDelete = { id -> tasks.removeAll { it.id == id } }
+                        onDelete = { id ->
+                            scope.launch { dao.delete(id) }
+                        }
                     )
                     else -> {
                         Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
@@ -176,7 +182,7 @@ private fun PlannerApp() {
         AddTaskDialog(
             onDismiss = { showAddTask = false },
             onSave = { title, priority ->
-                tasks.add(PlannerTask(nextTaskId++, title, priority))
+                scope.launch { dao.insert(PlannerTask(title = title, priority = priority)) }
                 showAddTask = false
             }
         )
@@ -225,8 +231,8 @@ private fun HomeScreen(tasks: List<PlannerTask>) {
 private fun TasksScreen(
     tasks: List<PlannerTask>,
     onAddClick: () -> Unit,
-    onToggle: (Int, Boolean) -> Unit,
-    onDelete: (Int) -> Unit
+    onToggle: (PlannerTask, Boolean) -> Unit,
+    onDelete: (Long) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -272,7 +278,7 @@ private fun TasksScreen(
 }
 
 @Composable
-private fun TaskItem(task: PlannerTask, onToggle: (Int, Boolean) -> Unit, onDelete: (Int) -> Unit) {
+private fun TaskItem(task: PlannerTask, onToggle: (PlannerTask, Boolean) -> Unit, onDelete: (Long) -> Unit) {
     Card(
         colors = CardDefaults.cardColors(containerColor = Color.White),
         shape = RoundedCornerShape(18.dp),
@@ -282,7 +288,7 @@ private fun TaskItem(task: PlannerTask, onToggle: (Int, Boolean) -> Unit, onDele
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
         ) {
-            Checkbox(checked = task.completed, onCheckedChange = { onToggle(task.id, it) })
+            Checkbox(checked = task.completed, onCheckedChange = { onToggle(task, it) })
             Column(modifier = Modifier.weight(1f).padding(vertical = 6.dp)) {
                 Text(
                     task.title,
