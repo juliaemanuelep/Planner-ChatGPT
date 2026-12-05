@@ -42,8 +42,14 @@ fun FinanceScreen() {
     var showBudgetDialog by remember { mutableStateOf(false) }
     var showRecurringDialog by remember { mutableStateOf(false) }
     var selectedMonth by remember { mutableStateOf(YearMonth.now()) }
+    var searchText by remember { mutableStateOf("") }
+    var entryFilter by remember { mutableStateOf("Todos") }
     val month = selectedMonth
     val monthEntries = entries.filter { it.date.startsWith(month.toString()) }
+    val visibleEntries = monthEntries.filter { entry ->
+        (entryFilter == "Todos" || entry.type == entryFilter) &&
+            (searchText.isBlank() || entry.title.contains(searchText, true) || entry.category.contains(searchText, true) || entry.note.contains(searchText, true))
+    }
     val income = monthEntries.filter { it.type == "Receita" }.sumOf { it.amountCents }
     val expenses = monthEntries.filter { it.type == "Despesa" }.sumOf { it.amountCents }
     val money = remember { NumberFormat.getCurrencyInstance(Locale("pt", "BR")) }
@@ -182,11 +188,28 @@ fun FinanceScreen() {
             FloatingActionButton(onClick = { showDialog = true }, containerColor = Accent, contentColor = Color.White, shape = RoundedCornerShape(15.dp)) { Text("+", fontSize = 24.sp) }
         }
         Spacer(Modifier.height(10.dp))
+        OutlinedTextField(
+            value = searchText,
+            onValueChange = { searchText = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            placeholder = { Text("Buscar por descrição, categoria ou observação") },
+            leadingIcon = { Text("⌕", color = Muted, fontSize = 20.sp) }
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf("Todos", "Receita", "Despesa").forEach { option ->
+                FilterChip(selected = entryFilter == option, onClick = { entryFilter = option }, label = { Text(option) })
+            }
+        }
+        Spacer(Modifier.height(8.dp))
         if (monthEntries.isEmpty()) {
             FinanceInfoCard("Nenhum lançamento neste mês", "Adicione uma receita ou despesa para começar a acompanhar seu dinheiro.")
+        } else if (visibleEntries.isEmpty()) {
+            FinanceInfoCard("Nenhum resultado", "Tente alterar a busca ou o filtro selecionado.")
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(monthEntries, key = { it.id }) { entry ->
+                items(visibleEntries, key = { it.id }) { entry ->
                     Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
