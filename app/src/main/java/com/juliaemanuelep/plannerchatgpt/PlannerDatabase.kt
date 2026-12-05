@@ -192,6 +192,7 @@ interface PlannerFinanceDao {
     fun observeEntries(): Flow<List<PlannerFinanceEntry>>
     @Query("SELECT * FROM financial_entries") suspend fun allEntries(): List<PlannerFinanceEntry>
     @Insert suspend fun insert(entry: PlannerFinanceEntry)
+    @Update suspend fun update(entry: PlannerFinanceEntry)
     @Query("DELETE FROM financial_entries WHERE id = :id") suspend fun delete(id: Long)
     @Insert suspend fun insertEntries(items: List<PlannerFinanceEntry>)
     @Query("DELETE FROM financial_entries") suspend fun clearEntries()
