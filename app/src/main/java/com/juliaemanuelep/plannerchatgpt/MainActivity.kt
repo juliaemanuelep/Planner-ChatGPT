@@ -154,10 +154,6 @@ private fun PlannerApp() {
     var showAddTask by remember { mutableStateOf(false) }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-        androidx.compose.runtime.LaunchedEffect(Unit) { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
-    }
-
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
@@ -1201,10 +1197,6 @@ private fun AddTaskDialog(onDismiss: () -> Unit, onSave: (String, String, String
                         Text(option, color = Ink, fontSize = 12.sp)
                     }
                 }
-                Spacer(Modifier.height(10.dp))
-                Text("Lembrete opcional", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                OutlinedTextField(value = reminderDate, onValueChange = { reminderDate = it }, label = { Text("Data (AAAA-MM-DD)") }, singleLine = true)
-                OutlinedTextField(value = reminderTime, onValueChange = { reminderTime = it }, label = { Text("Horário (HH:mm)") }, singleLine = true)
             }
         },
         confirmButton = {
