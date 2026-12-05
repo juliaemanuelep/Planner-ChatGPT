@@ -572,3 +572,56 @@ private fun FinanceSavingsContributionDialog(goal: PlannerSavingsGoal, onDismiss
         containerColor = Color.White
     )
 }
+
+
+@Composable
+private fun InvestmentSimulatorCard() {
+    var initialText by remember { mutableStateOf("1000") }
+    var monthlyText by remember { mutableStateOf("500") }
+    var rateText by remember { mutableStateOf("10,5") }
+    var monthsText by remember { mutableStateOf("12") }
+    val initial = initialText.replace(",", ".").toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+    val monthly = monthlyText.replace(",", ".").toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+    val annualRate = rateText.replace(",", ".").toDoubleOrNull()?.coerceIn(0.0, 1000.0) ?: 0.0
+    val months = monthsText.toIntOrNull()?.coerceIn(1, 600) ?: 1
+    val monthlyRate = Math.pow(1.0 + annualRate / 100.0, 1.0 / 12.0) - 1.0
+    var balance = initial
+    repeat(months) { balance = balance * (1.0 + monthlyRate) + monthly }
+    val invested = initial + monthly * months
+    val earnings = (balance - invested).coerceAtLeast(0.0)
+    val money = remember { NumberFormat.getCurrencyInstance(Locale("pt", "BR")) }
+
+    Card(colors = CardDefaults.cardColors(containerColor = SoftAccent), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(15.dp)) {
+            Text("Simulador de investimentos", color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Spacer(Modifier.height(4.dp))
+            Text("Estime quanto seu dinheiro pode render com aportes mensais e juros compostos.", color = Muted, fontSize = 11.sp)
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(value = initialText, onValueChange = { initialText = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, label = { Text("Valor inicial (R$)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(7.dp))
+            OutlinedTextField(value = monthlyText, onValueChange = { monthlyText = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, label = { Text("Aporte mensal (R$)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(7.dp))
+            OutlinedTextField(value = rateText, onValueChange = { rateText = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, label = { Text("Rentabilidade anual (%)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(7.dp))
+            OutlinedTextField(value = monthsText, onValueChange = { monthsText = it.filter(Char::isDigit).take(3) }, label = { Text("Prazo em meses") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(12.dp))
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(13.dp)) {
+                    Text("Saldo estimado ao final", color = Muted, fontSize = 11.sp)
+                    Text(money.format(balance), color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Total investido", color = Muted, fontSize = 10.sp)
+                        Text(money.format(invested), color = Ink, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Rendimento estimado", color = Muted, fontSize = 10.sp)
+                        Text(money.format(earnings), color = Color(0xFF23845A), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            Spacer(Modifier.height(7.dp))
+            Text("Simulação aproximada, com taxa anual efetiva convertida em taxa mensal. Não considera impostos, taxas ou oscilações; o resultado real pode ser diferente.", color = Muted, fontSize = 9.sp, lineHeight = 13.sp)
+        }
+    }
+}
