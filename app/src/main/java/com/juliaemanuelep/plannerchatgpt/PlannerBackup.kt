@@ -10,7 +10,7 @@ object PlannerBackup {
         root.put("format", "meu-planner-backup")
         root.put("version", 1)
         val tasks = JSONArray()
-        database.taskDao().allTasks().forEach { tasks.put(JSONObject().put("id",it.id).put("title",it.title).put("priority",it.priority).put("completed",it.completed).put("createdAt",it.createdAt).put("linkedGoalStepId",it.linkedGoalStepId ?: JSONObject.NULL).put("recurrence",it.recurrence)) }
+        database.taskDao().allTasks().forEach { tasks.put(JSONObject().put("id",it.id).put("title",it.title).put("priority",it.priority).put("completed",it.completed).put("createdAt",it.createdAt).put("linkedGoalStepId",it.linkedGoalStepId ?: JSONObject.NULL).put("recurrence",it.recurrence).put("reminderAt",it.reminderAt ?: JSONObject.NULL).put("dueDate",it.dueDate)) }
         root.put("tasks",tasks)
         val events = JSONArray()
         database.eventDao().allEvents().forEach { events.put(JSONObject().put("id",it.id).put("title",it.title).put("date",it.date).put("startTime",it.startTime).put("durationMinutes",it.durationMinutes)) }
@@ -55,7 +55,7 @@ object PlannerBackup {
         fun JSONArray.items(block: (JSONObject) -> Unit) { for (i in 0 until length()) block(getJSONObject(i)) }
         fun JSONObject.nullableLong(key: String): Long? = if (isNull(key) || !has(key)) null else getLong(key)
         val tasks = mutableListOf<PlannerTask>()
-        root.getJSONArray("tasks").items { tasks.add(PlannerTask(it.getLong("id"),it.getString("title"),it.getString("priority"),it.getBoolean("completed"),it.getLong("createdAt"),it.nullableLong("linkedGoalStepId"),it.optString("recurrence","Não se repete"))) }
+        root.getJSONArray("tasks").items { tasks.add(PlannerTask(it.getLong("id"),it.getString("title"),it.getString("priority"),it.getBoolean("completed"),it.getLong("createdAt"),it.nullableLong("linkedGoalStepId"),it.optString("recurrence","Não se repete"),it.nullableLong("reminderAt"),it.optString("dueDate","")) }
         val events = mutableListOf<PlannerEvent>()
         root.getJSONArray("events").items { events.add(PlannerEvent(it.getLong("id"),it.getString("title"),it.getString("date"),it.getString("startTime"),it.getInt("durationMinutes"))) }
         val goals = mutableListOf<PlannerGoal>()
