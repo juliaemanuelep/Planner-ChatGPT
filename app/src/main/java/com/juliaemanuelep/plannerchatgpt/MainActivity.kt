@@ -43,6 +43,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -108,7 +109,7 @@ private fun PlannerApp() {
             context.applicationContext,
             PlannerDatabase::class.java,
             "meu-planner.db"
-        ).addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3).build().taskDao()
+        ).addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4).build().taskDao()
     }
     val tasks by dao.observeAll().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
@@ -154,7 +155,7 @@ private fun PlannerApp() {
                                 dao.update(task.copy(completed = checked))
                                 task.linkedGoalStepId?.let { stepId ->
                                     val goalDao = Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
-                                        .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3).build().goalDao()
+                                        .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4).build().goalDao()
                                     goalDao.getStep(stepId)?.let { step ->
                                         goalDao.updateStep(step.copy(completed = checked, completedAt = if (checked) System.currentTimeMillis() else null))
                                     }
@@ -167,6 +168,7 @@ private fun PlannerApp() {
                     )
                     2 -> CalendarScreen()
                     3 -> GoalsScreen()
+                    4 -> HabitsScreen()
                     else -> {
                         Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                             InfoCard(
@@ -208,7 +210,7 @@ private fun CalendarScreen() {
     val context = LocalContext.current
     val database = remember {
         Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
-            .addMigrations(PlannerDatabase.MIGRATION_1_2)
+            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4)
             .build()
     }
     val dao = database.eventDao()
@@ -557,6 +559,189 @@ private fun SimpleGoalItemDialog(title: String, onDismiss: () -> Unit, onSave: (
         title = { Text(title, color = Ink) },
         text = { OutlinedTextField(value = value, onValueChange = { value = it }, label = { Text("Nome") }, singleLine = true) },
         confirmButton = { TextButton(onClick = { if (value.isNotBlank()) onSave(value.trim()) }, enabled = value.isNotBlank()) { Text("Adicionar") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        containerColor = Color.White
+    )
+}
+
+
+@Composable
+private fun HabitsScreen() {
+    val context = LocalContext.current
+    val database = remember {
+        Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
+            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4)
+            .build()
+    }
+    val dao = database.habitDao()
+    val scope = rememberCoroutineScope()
+    var selectedDate by remember { mutableStateOf(LocalDate.now()) }
+    var showAdd by remember { mutableStateOf(false) }
+    var historyHabitId by remember { mutableStateOf<Long?>(null) }
+    val monthStart = selectedDate.withDayOfMonth(1)
+    val monthEnd = selectedDate.withDayOfMonth(selectedDate.lengthOfMonth())
+    val habits by dao.observeHabits().collectAsState(initial = emptyList())
+    val checks by dao.observeChecks(monthStart.toString(), monthEnd.toString()).collectAsState(initial = emptyList())
+    val history by (historyHabitId?.let { dao.observeHistory(it) } ?: kotlinx.coroutines.flow.flowOf(emptyList()))
+        .collectAsState(initial = emptyList())
+    val dateFormatter = DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale("pt", "BR"))
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Sua constância", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text("${habits.size} hábitos cadastrados", color = Muted, fontSize = 12.sp)
+            }
+            FloatingActionButton(onClick = { showAdd = true }, containerColor = Accent, contentColor = Color.White) {
+                Icon(Icons.Rounded.Add, contentDescription = "Novo hábito")
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                TextButton(onClick = { selectedDate = selectedDate.minusMonths(1) }) { Text("‹") }
+                Text(selectedDate.format(dateFormatter), color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                TextButton(onClick = { selectedDate = selectedDate.plusMonths(1) }) { Text("›") }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text("Registro de hoje", color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            TextButton(onClick = { selectedDate = LocalDate.now() }) { Text("Hoje") }
+        }
+        Text(selectedDate.format(DateTimeFormatter.ofPattern("EEEE, dd 'de' MMMM", java.util.Locale("pt", "BR"))), color = Muted, fontSize = 11.sp)
+        Spacer(Modifier.height(8.dp))
+        val completedToday = habits.count { habit -> checks.any { it.habitId == habit.id && it.date == selectedDate.toString() } }
+        val dailyPercent = if (habits.isEmpty()) 0 else completedToday * 100 / habits.size
+        Card(colors = CardDefaults.cardColors(containerColor = SoftAccent), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp)) {
+                Text("$completedToday de ${habits.size} hábitos concluídos • $dailyPercent%", color = Ink, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(7.dp))
+                androidx.compose.material3.LinearProgressIndicator(progress = { dailyPercent / 100f }, modifier = Modifier.fillMaxWidth(), color = Accent, trackColor = Color.White)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        if (habits.isEmpty()) {
+            InfoCard("Comece com um pequeno hábito", "Cadastre algo que deseja praticar e registre sua constância diariamente.")
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                items(habits, key = { it.id }) { habit ->
+                    val habitChecks = checks.filter { it.habitId == habit.id }
+                    val marked = habitChecks.any { it.date == selectedDate.toString() }
+                    val monthlyCount = habitChecks.size
+                    val expected = when (habit.frequency) {
+                        "Todos os dias" -> selectedDate.lengthOfMonth()
+                        "Dias úteis" -> (1..selectedDate.lengthOfMonth()).count { monthStart.withDayOfMonth(it).dayOfWeek.value <= 5 }
+                        "3 vezes/semana" -> (selectedDate.lengthOfMonth() * 3 / 7).coerceAtLeast(1)
+                        "5 vezes/semana" -> (selectedDate.lengthOfMonth() * 5 / 7).coerceAtLeast(1)
+                        "1 vez/semana" -> (selectedDate.lengthOfMonth() / 7).coerceAtLeast(1)
+                        else -> selectedDate.lengthOfMonth()
+                    }
+                    val monthPercent = if (expected == 0) 0 else (monthlyCount * 100 / expected).coerceAtMost(100)
+                    val streak = run {
+                        var cursor = selectedDate
+                        var count = 0
+                        while (checks.any { it.habitId == habit.id && it.date == cursor.toString() } && count < 366) {
+                            count++
+                            cursor = cursor.minusDays(1)
+                        }
+                        count
+                    }
+                    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(17.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(13.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = marked, onCheckedChange = { checked ->
+                                    scope.launch {
+                                        if (checked) dao.mark(PlannerHabitCheck(habitId = habit.id, date = selectedDate.toString()))
+                                        else dao.unmark(habit.id, selectedDate.toString())
+                                    }
+                                })
+                                Column(Modifier.weight(1f)) {
+                                    Text(habit.title, color = Ink, fontWeight = FontWeight.SemiBold)
+                                    Text("${habit.area} • ${habit.frequency}", color = Muted, fontSize = 10.sp)
+                                }
+                                IconButton(onClick = {
+                                    scope.launch { dao.deleteChecks(habit.id); dao.deleteHabit(habit.id) }
+                                }) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "Excluir hábito", tint = Muted) }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                                Text("Mês: $monthlyCount registros", color = Muted, fontSize = 10.sp)
+                                Text("$monthPercent% da frequência", color = Accent, fontSize = 10.sp)
+                                Text("Sequência: $streak dias", color = Muted, fontSize = 10.sp)
+                            }
+                            Spacer(Modifier.height(5.dp))
+                            androidx.compose.material3.LinearProgressIndicator(progress = { monthPercent / 100f }, modifier = Modifier.fillMaxWidth(), color = Accent, trackColor = SoftAccent)
+                            TextButton(onClick = { historyHabitId = habit.id }) { Text("Ver histórico", fontSize = 11.sp) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (showAdd) {
+        AddHabitDialog(onDismiss = { showAdd = false }, onSave = { title, frequency, area, custom ->
+            scope.launch { dao.insertHabit(PlannerHabit(title = title, frequency = frequency, area = area, customDays = custom)) }
+            showAdd = false
+        })
+    }
+    if (historyHabitId != null) {
+        val habit = habits.firstOrNull { it.id == historyHabitId }
+        AlertDialog(
+            onDismissRequest = { historyHabitId = null },
+            title = { Text("Histórico • ${habit?.title.orEmpty()}", color = Ink) },
+            text = {
+                Column(modifier = Modifier.height(280.dp).verticalScroll(rememberScrollState())) {
+                    if (history.isEmpty()) Text("Ainda não há registros.", color = Muted)
+                    history.forEach { check ->
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Text(LocalDate.parse(check.date).format(DateTimeFormatter.ofPattern("dd/MM/yyyy")), color = Ink, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { scope.launch { dao.unmark(check.habitId, check.date) } }) { Text("Desmarcar") }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { historyHabitId = null }) { Text("Fechar") } },
+            containerColor = Color.White
+        )
+    }
+}
+
+@Composable
+private fun AddHabitDialog(onDismiss: () -> Unit, onSave: (String, String, String, String) -> Unit) {
+    var title by remember { mutableStateOf("") }
+    var frequency by remember { mutableStateOf("Todos os dias") }
+    var area by remember { mutableStateOf("Pessoal") }
+    var customDays by remember { mutableStateOf("") }
+    val frequencies = listOf("Todos os dias", "Dias úteis", "3 vezes/semana", "5 vezes/semana", "1 vez/semana", "Personalizada")
+    val areas = listOf("Pessoal", "Saúde", "Trabalho", "Estudos", "Financeiro", "Casa", "Bem-estar")
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Novo hábito", color = Ink, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(modifier = Modifier.height(430.dp).verticalScroll(rememberScrollState())) {
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Nome do hábito") }, singleLine = true)
+                Spacer(Modifier.height(10.dp))
+                Text("Frequência", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                frequencies.forEach { option ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = frequency == option, onClick = { frequency = option })
+                        Text(option, color = Ink, fontSize = 12.sp)
+                    }
+                }
+                if (frequency == "Personalizada") {
+                    OutlinedTextField(value = customDays, onValueChange = { customDays = it }, label = { Text("Dias (ex.: Seg, Qua, Sex)") })
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("Área", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                areas.forEach { option ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = area == option, onClick = { area = option })
+                        Text(option, color = Ink, fontSize = 12.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { if (title.isNotBlank()) onSave(title.trim(), frequency, area, customDays.trim()) }, enabled = title.isNotBlank()) { Text("Salvar") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
         containerColor = Color.White
     )
