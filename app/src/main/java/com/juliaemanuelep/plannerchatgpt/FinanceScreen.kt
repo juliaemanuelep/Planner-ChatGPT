@@ -42,6 +42,7 @@ fun FinanceScreen() {
     val entries by dao.observeEntries().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var showDialog by remember { mutableStateOf(false) }
+    var editingEntry by remember { mutableStateOf<PlannerFinanceEntry?>(null) }
     var showBudgetDialog by remember { mutableStateOf(false) }
     var showRecurringDialog by remember { mutableStateOf(false) }
     var showSavingsDialog by remember { mutableStateOf(false) }
@@ -265,7 +266,10 @@ fun FinanceScreen() {
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text((if (entry.type == "Receita") "+ " else "− ") + money.format(entry.amountCents / 100.0), color = if (entry.type == "Receita") Color(0xFF23845A) else Color(0xFFC14B62), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                TextButton(onClick = { scope.launch { dao.delete(entry.id) } }) { Text("Excluir", color = Muted, fontSize = 10.sp) }
+                                Row {
+                                    TextButton(onClick = { editingEntry = entry }) { Text("Editar", color = Accent, fontSize = 10.sp) }
+                                    TextButton(onClick = { scope.launch { dao.delete(entry.id) } }) { Text("Excluir", color = Muted, fontSize = 10.sp) }
+                                }
                             }
                         }
                     }
@@ -310,24 +314,29 @@ fun FinanceScreen() {
             showBudgetDialog = false
         }
     )
-    if (showDialog) FinanceEntryDialog(onDismiss = { showDialog = false }) { title, amount, type, category, date, note ->
-        scope.launch { dao.insert(PlannerFinanceEntry(title = title, amountCents = amount, type = type, category = category, date = date, note = note)) }
-        showDialog = false
-    }
+    if (showDialog || editingEntry != null) FinanceEntryDialog(
+        initialEntry = editingEntry,
+        onDismiss = { showDialog = false; editingEntry = null },
+        onSave = { entry ->
+            scope.launch { if (entry.id == 0L) dao.insert(entry) else dao.update(entry) }
+            showDialog = false
+            editingEntry = null
+        }
+    )
 }
 
 @Composable
-private fun FinanceEntryDialog(onDismiss: () -> Unit, onSave: (String, Long, String, String, String, String) -> Unit) {
-    var title by remember { mutableStateOf("") }
-    var amount by remember { mutableStateOf("") }
-    var type by remember { mutableStateOf("Despesa") }
-    var category by remember { mutableStateOf("Alimentação") }
-    var date by remember { mutableStateOf(LocalDate.now().toString()) }
-    var note by remember { mutableStateOf("") }
+private fun FinanceEntryDialog(initialEntry: PlannerFinanceEntry? = null, onDismiss: () -> Unit, onSave: (PlannerFinanceEntry) -> Unit) {
+    var title by remember { mutableStateOf(initialEntry?.title ?: "") }
+    var amount by remember { mutableStateOf(initialEntry?.let { "%.2f".format(Locale.US, it.amountCents / 100.0) } ?: "") }
+    var type by remember { mutableStateOf(initialEntry?.type ?: "Despesa") }
+    var category by remember { mutableStateOf(initialEntry?.category ?: "Alimentação") }
+    var date by remember { mutableStateOf(initialEntry?.date ?: LocalDate.now().toString()) }
+    var note by remember { mutableStateOf(initialEntry?.note ?: "") }
     val categories = if (type == "Receita") listOf("Salário", "Renda extra", "Investimentos", "Outros") else listOf("Alimentação", "Moradia", "Transporte", "Saúde", "Lazer", "Compras", "Contas", "Educação", "Outros")
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Novo lançamento", color = Ink, fontWeight = FontWeight.Bold) },
+        title = { Text(if (initialEntry == null) "Novo lançamento" else "Editar lançamento", color = Ink, fontWeight = FontWeight.Bold) },
         text = {
             Column {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
