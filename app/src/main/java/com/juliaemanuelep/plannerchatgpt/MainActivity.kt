@@ -111,7 +111,7 @@ private fun PlannerApp() {
             context.applicationContext,
             PlannerDatabase::class.java,
             "meu-planner.db"
-        ).addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4).build().taskDao()
+        ).addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5).build().taskDao()
     }
     val tasks by dao.observeAll().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
@@ -155,9 +155,12 @@ private fun PlannerApp() {
                         onToggle = { task, checked ->
                             scope.launch {
                                 dao.update(task.copy(completed = checked))
+                                if (checked && task.recurrence != "Não se repete") {
+                                    dao.insert(task.copy(id = 0, completed = false, createdAt = System.currentTimeMillis()))
+                                }
                                 task.linkedGoalStepId?.let { stepId ->
                                     val goalDao = Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
-                                        .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4).build().goalDao()
+                                        .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5).build().goalDao()
                                     goalDao.getStep(stepId)?.let { step ->
                                         goalDao.updateStep(step.copy(completed = checked, completedAt = if (checked) System.currentTimeMillis() else null))
                                     }
@@ -199,8 +202,8 @@ private fun PlannerApp() {
     if (showAddTask) {
         AddTaskDialog(
             onDismiss = { showAddTask = false },
-            onSave = { title, priority ->
-                scope.launch { dao.insert(PlannerTask(title = title, priority = priority)) }
+            onSave = { title, priority, recurrence ->
+                scope.launch { dao.insert(PlannerTask(title = title, priority = priority, recurrence = recurrence)) }
                 showAddTask = false
             }
         )
@@ -213,7 +216,7 @@ private fun CalendarScreen() {
     val context = LocalContext.current
     val database = remember {
         Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
-            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4)
+            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5)
             .build()
     }
     val dao = database.eventDao()
@@ -401,7 +404,7 @@ private fun GoalsScreen() {
     val context = LocalContext.current
     val database = remember {
         Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
-            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4).build()
+            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5).build()
     }
     val dao = database.goalDao()
     val taskDao = database.taskDao()
@@ -573,7 +576,7 @@ private fun HabitsScreen() {
     val context = LocalContext.current
     val database = remember {
         Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
-            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4)
+            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5)
             .build()
     }
     val dao = database.habitDao()
@@ -756,7 +759,7 @@ private fun ReportsScreen() {
     val context = LocalContext.current
     val database = remember {
         Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
-            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4)
+            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5)
             .build()
     }
     val taskDao = database.taskDao()
@@ -873,7 +876,7 @@ private fun HomeScreen(tasks: List<PlannerTask>) {
     val context = LocalContext.current
     val database = remember {
         Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
-            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4)
+            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5)
             .build()
     }
     val today = LocalDate.now()
@@ -1040,7 +1043,7 @@ private fun TaskItem(task: PlannerTask, onToggle: (PlannerTask, Boolean) -> Unit
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    "Prioridade: ${task.priority}",
+                    "Prioridade: ${task.priority}" + if (task.recurrence != "Não se repete") " • ${task.recurrence}" else "",
                     color = if (task.priority == "Alta") Accent else Muted,
                     fontSize = 11.sp
                 )
@@ -1053,9 +1056,10 @@ private fun TaskItem(task: PlannerTask, onToggle: (PlannerTask, Boolean) -> Unit
 }
 
 @Composable
-private fun AddTaskDialog(onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
+private fun AddTaskDialog(onDismiss: () -> Unit, onSave: (String, String, String) -> Unit) {
     var title by remember { mutableStateOf("") }
     var priority by remember { mutableStateOf("Média") }
+    var recurrence by remember { mutableStateOf("Não se repete") }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Nova tarefa", color = Ink, fontWeight = FontWeight.Bold) },
@@ -1084,10 +1088,18 @@ private fun AddTaskDialog(onDismiss: () -> Unit, onSave: (String, String) -> Uni
                         }
                     }
                 }
+                Spacer(Modifier.height(14.dp))
+                Text("Repetição", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                listOf("Não se repete", "Diariamente", "Dias úteis", "Semanalmente", "Mensalmente").forEach { option ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = recurrence == option, onClick = { recurrence = option })
+                        Text(option, color = Ink, fontSize = 12.sp)
+                    }
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { if (title.isNotBlank()) onSave(title.trim(), priority) }, enabled = title.isNotBlank()) {
+            TextButton(onClick = { if (title.isNotBlank()) onSave(title.trim(), priority, recurrence) }, enabled = title.isNotBlank()) {
                 Text("Adicionar")
             }
         },
