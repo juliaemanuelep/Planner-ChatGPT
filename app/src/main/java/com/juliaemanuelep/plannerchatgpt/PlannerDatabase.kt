@@ -197,15 +197,40 @@ interface PlannerFinanceDao {
     @Query("DELETE FROM financial_entries") suspend fun clearEntries()
 }
 
-@Database(entities = [PlannerTask::class, PlannerEvent::class, PlannerGoal::class, PlannerGoalSubarea::class, PlannerGoalStep::class, PlannerHabit::class, PlannerHabitCheck::class, PlannerFinanceEntry::class], version = 7, exportSchema = false)
+
+@Entity(tableName = "finance_budgets", primaryKeys = ["month", "category"])
+data class PlannerFinanceBudget(
+    val month: String,
+    val category: String,
+    val amountCents: Long
+)
+
+@Dao
+interface PlannerFinanceBudgetDao {
+    @Query("SELECT * FROM finance_budgets ORDER BY category")
+    fun observeBudgets(): Flow<List<PlannerFinanceBudget>>
+    @Query("SELECT * FROM finance_budgets") suspend fun allBudgets(): List<PlannerFinanceBudget>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun save(budget: PlannerFinanceBudget)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertBudgets(items: List<PlannerFinanceBudget>)
+    @Query("DELETE FROM finance_budgets") suspend fun clearBudgets()
+    @Query("DELETE FROM finance_budgets WHERE month = :month AND category = :category") suspend fun delete(month: String, category: String)
+}
+
+@Database(entities = [PlannerTask::class, PlannerEvent::class, PlannerGoal::class, PlannerGoalSubarea::class, PlannerGoalStep::class, PlannerHabit::class, PlannerHabitCheck::class, PlannerFinanceEntry::class, PlannerFinanceBudget::class], version = 8, exportSchema = false)
 abstract class PlannerDatabase : RoomDatabase() {
     abstract fun taskDao(): PlannerTaskDao
     abstract fun eventDao(): PlannerEventDao
     abstract fun goalDao(): PlannerGoalDao
     abstract fun habitDao(): PlannerHabitDao
     abstract fun financeDao(): PlannerFinanceDao
+    abstract fun financeBudgetDao(): PlannerFinanceBudgetDao
 
     companion object {
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS finance_budgets (month TEXT NOT NULL, category TEXT NOT NULL, amountCents INTEGER NOT NULL, PRIMARY KEY(month, category))")
+            }
+        }
         val MIGRATION_6_7 = object : Migration(6, 7) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS financial_entries (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, title TEXT NOT NULL, amountCents INTEGER NOT NULL, type TEXT NOT NULL, category TEXT NOT NULL, date TEXT NOT NULL, note TEXT NOT NULL)")
