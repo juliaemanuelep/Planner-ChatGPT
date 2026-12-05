@@ -30,9 +30,12 @@ fun FinanceScreen() {
             .build()
     }
     val dao = db.financeDao()
+    val budgetDao = db.financeBudgetDao()
+    val budgets by budgetDao.observeBudgets().collectAsState(initial = emptyList())
     val entries by dao.observeEntries().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var showDialog by remember { mutableStateOf(false) }
+    var showBudgetDialog by remember { mutableStateOf(false) }
     val month = YearMonth.now()
     val monthEntries = entries.filter { it.date.startsWith(month.toString()) }
     val income = monthEntries.filter { it.type == "Receita" }.sumOf { it.amountCents }
@@ -90,6 +93,13 @@ fun FinanceScreen() {
             }
         }
     }
+    if (showBudgetDialog) FinanceBudgetDialog(
+        onDismiss = { showBudgetDialog = false },
+        onSave = { category, amount ->
+            scope.launch { budgetDao.save(PlannerFinanceBudget(month.toString(), category, amount)) }
+            showBudgetDialog = false
+        }
+    )
     if (showDialog) FinanceEntryDialog(onDismiss = { showDialog = false }) { title, amount, type, category, date, note ->
         scope.launch { dao.insert(PlannerFinanceEntry(title = title, amountCents = amount, type = type, category = category, date = date, note = note)) }
         showDialog = false
@@ -149,4 +159,38 @@ private fun FinanceInfoCard(title: String, description: String) {
             Text(description, color = Muted, fontSize = 12.sp)
         }
     }
+}
+
+@Composable
+private fun FinanceBudgetDialog(onDismiss: () -> Unit, onSave: (String, Long) -> Unit) {
+    val categories = listOf("Alimentação", "Moradia", "Transporte", "Saúde", "Lazer", "Compras", "Contas", "Educação", "Outros")
+    var category by remember { mutableStateOf(categories.first()) }
+    var amount by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Limite mensal", color = Ink, fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                Text("Escolha a categoria", color = Muted, fontSize = 12.sp)
+                categories.chunked(3).forEach { group ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        group.forEach { item ->
+                            TextButton(onClick = { category = item }) {
+                                Text(if (category == item) "✓ " + item else item, color = if (category == item) Accent else Muted, fontSize = 9.sp)
+                            }
+                        }
+                    }
+                }
+                OutlinedTextField(value = amount, onValueChange = { amount = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, label = { Text("Limite em R$") }, singleLine = true)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val cents = amount.replace(",", ".").toBigDecimalOrNull()?.movePointRight(2)?.toLong()
+                if (cents != null && cents > 0) onSave(category, cents)
+            }) { Text("Salvar limite") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        containerColor = Color.White
+    )
 }
