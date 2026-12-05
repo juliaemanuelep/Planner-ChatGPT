@@ -144,7 +144,7 @@ private fun PlannerApp() {
     }
     val tasks by dao.observeAll().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
-    var showAddTask by remember { mutableStateOf(false) }\n    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }\n    LaunchedEffect(Unit) {\n        if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {\n            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)\n        }\n    }
+    var showAddTask by remember { mutableStateOf(false) }
 
     Surface(modifier = Modifier.fillMaxSize(), color = Canvas) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -399,7 +399,7 @@ private fun CalendarScreen() {
 }
 
 @Composable
-private fun AddEventDialog(date: String, onDismiss: () -> Unit, onSave: (String, String, Int, Int) -> Unit) {
+private fun AddEventDialog(date: String, onDismiss: () -> Unit, onSave: (String, String, Int) -> Unit) {
     var title by remember { mutableStateOf("") }
     var time by remember { mutableStateOf("09:00") }
     var duration by remember { mutableStateOf("60") }
@@ -419,7 +419,7 @@ private fun AddEventDialog(date: String, onDismiss: () -> Unit, onSave: (String,
             TextButton(onClick = {
                 val minutes = duration.toIntOrNull()
                 val validTime = runCatching { java.time.LocalTime.parse(time) }.isSuccess
-                if (title.isNotBlank() && minutes != null && minutes > 0 && validTime) onSave(title.trim(), time, minutes, reminder)
+                if (title.isNotBlank() && minutes != null && minutes > 0 && validTime) onSave(title.trim(), time, minutes)
             }) { Text("Salvar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
@@ -1128,7 +1128,7 @@ private fun TaskItem(task: PlannerTask, onToggle: (PlannerTask, Boolean) -> Unit
 }
 
 @Composable
-private fun AddTaskDialog(onDismiss: () -> Unit, onSave: (String, String, String, Long?) -> Unit) {
+private fun AddTaskDialog(onDismiss: () -> Unit, onSave: (String, String, String) -> Unit) {
     var title by remember { mutableStateOf("") }
     var priority by remember { mutableStateOf("Média") }
     var recurrence by remember { mutableStateOf("Não se repete") }
