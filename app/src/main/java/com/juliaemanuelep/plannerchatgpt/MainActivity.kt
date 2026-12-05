@@ -272,7 +272,7 @@ private fun CalendarScreen() {
     val context = LocalContext.current
     val database = remember {
         Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
-            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5, PlannerDatabase.MIGRATION_5_6, PlannerDatabase.MIGRATION_6_7, PlannerDatabase.MIGRATION_7_8, PlannerDatabase.MIGRATION_8_9, PlannerDatabase.MIGRATION_9_10, PlannerDatabase.MIGRATION_10_11)
+            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5, PlannerDatabase.MIGRATION_5_6, PlannerDatabase.MIGRATION_6_7, PlannerDatabase.MIGRATION_7_8, PlannerDatabase.MIGRATION_8_9, PlannerDatabase.MIGRATION_9_10, PlannerDatabase.MIGRATION_10_11, PlannerDatabase.MIGRATION_11_12)
             .build()
     }
     val dao = database.eventDao()
@@ -663,7 +663,7 @@ private fun HabitsScreen() {
     val context = LocalContext.current
     val database = remember {
         Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
-            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5, PlannerDatabase.MIGRATION_5_6, PlannerDatabase.MIGRATION_6_7, PlannerDatabase.MIGRATION_7_8, PlannerDatabase.MIGRATION_8_9, PlannerDatabase.MIGRATION_9_10, PlannerDatabase.MIGRATION_10_11)
+            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5, PlannerDatabase.MIGRATION_5_6, PlannerDatabase.MIGRATION_6_7, PlannerDatabase.MIGRATION_7_8, PlannerDatabase.MIGRATION_8_9, PlannerDatabase.MIGRATION_9_10, PlannerDatabase.MIGRATION_10_11, PlannerDatabase.MIGRATION_11_12)
             .build()
     }
     val dao = database.habitDao()
@@ -844,7 +844,7 @@ private fun ReportsScreen() {
     val context = LocalContext.current
     val database = remember {
         Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
-            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5, PlannerDatabase.MIGRATION_5_6, PlannerDatabase.MIGRATION_6_7, PlannerDatabase.MIGRATION_7_8, PlannerDatabase.MIGRATION_8_9, PlannerDatabase.MIGRATION_9_10, PlannerDatabase.MIGRATION_10_11)
+            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5, PlannerDatabase.MIGRATION_5_6, PlannerDatabase.MIGRATION_6_7, PlannerDatabase.MIGRATION_7_8, PlannerDatabase.MIGRATION_8_9, PlannerDatabase.MIGRATION_9_10, PlannerDatabase.MIGRATION_10_11, PlannerDatabase.MIGRATION_11_12)
             .build()
     }
     val taskDao = database.taskDao()
@@ -1006,7 +1006,7 @@ private fun HomeScreen(tasks: List<PlannerTask>) {
     val context = LocalContext.current
     val database = remember {
         Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
-            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5, PlannerDatabase.MIGRATION_5_6, PlannerDatabase.MIGRATION_6_7, PlannerDatabase.MIGRATION_7_8, PlannerDatabase.MIGRATION_8_9, PlannerDatabase.MIGRATION_9_10, PlannerDatabase.MIGRATION_10_11)
+            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5, PlannerDatabase.MIGRATION_5_6, PlannerDatabase.MIGRATION_6_7, PlannerDatabase.MIGRATION_7_8, PlannerDatabase.MIGRATION_8_9, PlannerDatabase.MIGRATION_9_10, PlannerDatabase.MIGRATION_10_11, PlannerDatabase.MIGRATION_11_12)
             .build()
     }
     val today = LocalDate.now()
