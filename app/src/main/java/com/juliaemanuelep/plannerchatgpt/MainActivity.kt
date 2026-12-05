@@ -247,8 +247,7 @@ private fun PlannerApp() {
         AddTaskDialog(
             initialTask = editingTask,
             onDismiss = { showAddTask = false; editingTask = null },
-            onSave = { title, priority, recurrence, reminderAt, dueDate ->
-                scope.launch {
+            onSave = { title, priority, recurrence, reminderAt, dueDate ->                scope.launch {
                     val current = editingTask
                     if (current == null) {
                         val taskId = dao.insert(PlannerTask(title = title, priority = priority, recurrence = recurrence, reminderAt = reminderAt, dueDate = dueDate))
@@ -497,8 +496,7 @@ private fun GoalsScreen() {
     val taskDao = database.taskDao()
     val goals by dao.observeGoals().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
-    var selectedGoalId by remember { mutableStateOf<Long?>(null) }
-    var showGoalDialog by remember { mutableStateOf(false) }
+    var selectedGoalId by remember { mutableStateOf<Long?>(null) }    var showGoalDialog by remember { mutableStateOf(false) }
     var showItemDialog by remember { mutableStateOf(false) }
     var itemType by remember { mutableStateOf("Etapa") }
 
@@ -747,8 +745,7 @@ private fun HabitsScreen() {
                                         else dao.unmark(habit.id, selectedDate.toString())
                                     }
                                 })
-                                Column(Modifier.weight(1f)) {
-                                    Text(habit.title, color = Ink, fontWeight = FontWeight.SemiBold)
+                                Column(Modifier.weight(1f)) {                                    Text(habit.title, color = Ink, fontWeight = FontWeight.SemiBold)
                                     Text("${habit.area} • ${habit.frequency}", color = Muted, fontSize = 10.sp)
                                 }
                                 IconButton(onClick = {
@@ -978,7 +975,10 @@ private fun ReportsScreen() {
                     runCatching {
                         val json = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: error("Não foi possível ler o arquivo.")
                         PlannerBackup.restore(database, json)
-                    }.onSuccess {\n                        scope.launch { PlannerReminders.rescheduleAll(context, database) }\n                        Toast.makeText(context, "Backup restaurado com sucesso.", Toast.LENGTH_LONG).show()\n                    }
+                    }.onSuccess {
+                        scope.launch { PlannerReminders.rescheduleAll(context, database) }
+                        Toast.makeText(context, "Backup restaurado com sucesso.", Toast.LENGTH_LONG).show()
+                    }
                      .onFailure { Toast.makeText(context, "Falha ao restaurar: " + it.message, Toast.LENGTH_LONG).show() }
                 }
             }) { Text("Restaurar dados") } },
@@ -1098,227 +1098,3 @@ private fun HomeScreen(tasks: List<PlannerTask>) {
         }
         Spacer(Modifier.height(12.dp))
         Text("ACOMPANHAMENTO DAS METAS", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-        Spacer(Modifier.height(8.dp))
-        if (goals.isEmpty()) InfoCard("Defina uma meta", "Transforme seus objetivos em pequenas etapas possíveis.")
-        else goals.take(3).forEach { goal ->
-            val goalSteps = steps.filter { it.goalId == goal.id }
-            val percent = if (goalSteps.isEmpty()) 0 else goalSteps.count { it.completed } * 100 / goalSteps.size
-            ReportProgressCard(goal.title, percent, "${goalSteps.count { it.completed }} de ${goalSteps.size} etapas")
-            Spacer(Modifier.height(7.dp))
-        }
-        Spacer(Modifier.height(14.dp))
-    }
-}
-
-@Composable
-private fun DashboardMetric(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier) {
-        Text(value, color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text(label, color = Muted, fontSize = 10.sp)
-    }
-}
-
-@Composable
-private fun TasksScreen(
-    tasks: List<PlannerTask>,
-    onAddClick: () -> Unit,
-    onEdit: (PlannerTask) -> Unit,
-    onToggle: (PlannerTask, Boolean) -> Unit,
-    onDelete: (Long) -> Unit
-) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Suas tarefas", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-                Text("${tasks.count { !it.completed }} pendentes • ${tasks.count { it.completed }} concluídas", color = Muted, fontSize = 12.sp)
-            }
-            FloatingActionButton(
-                onClick = onAddClick,
-                containerColor = Accent,
-                contentColor = Color.White,
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Adicionar tarefa")
-            }
-        }
-        Spacer(Modifier.height(18.dp))
-        if (tasks.isEmpty()) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxWidth().padding(28.dp)
-                ) {
-                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Accent)
-                    Spacer(Modifier.height(10.dp))
-                    Text("Tudo começa com uma tarefa", color = Ink, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(5.dp))
-                    Text("Toque no botão + para adicionar sua primeira atividade.", color = Muted, fontSize = 12.sp)
-                }
-            }
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(tasks, key = { it.id }) { task ->
-                    TaskItem(task, onToggle, onDelete, onEdit)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TaskItem(task: PlannerTask, onToggle: (PlannerTask, Boolean) -> Unit, onDelete: (Long) -> Unit, onEdit: (PlannerTask) -> Unit) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        shape = RoundedCornerShape(18.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
-        ) {
-            Checkbox(checked = task.completed, onCheckedChange = { onToggle(task, it) })
-            Column(modifier = Modifier.weight(1f).padding(vertical = 6.dp)) {
-                Text(
-                    task.title,
-                    color = if (task.completed) Muted else Ink,
-                    fontWeight = FontWeight.Medium,
-                    textDecoration = if (task.completed) TextDecoration.LineThrough else TextDecoration.None
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    "Prioridade: ${task.priority}" + if (task.recurrence != "Não se repete") " • ${task.recurrence}" else "",
-                    color = if (task.priority == "Alta") Accent else Muted,
-                    fontSize = 11.sp
-                )
-                if (task.dueDate.isNotBlank()) {
-                    val dueLabel = runCatching { LocalDate.parse(task.dueDate).format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) }.getOrDefault(task.dueDate)
-                    Text("Prazo: $dueLabel", color = if (!task.completed && task.dueDate < LocalDate.now().toString()) Color(0xFFB3261E) else Muted, fontSize = 10.sp)
-                }
-                if (task.reminderAt != null && !task.completed) {
-                    val reminderLabel = java.time.Instant.ofEpochMilli(task.reminderAt)
-                        .atZone(java.time.ZoneId.systemDefault())
-                        .format(DateTimeFormatter.ofPattern("dd/MM 'às' HH:mm"))
-                    Text("Lembrete: $reminderLabel", color = Accent, fontSize = 10.sp)
-                }
-            }
-            IconButton(onClick = { onEdit(task) }) {
-                Icon(Icons.Rounded.Edit, contentDescription = "Editar tarefa", tint = Accent)
-            }
-            IconButton(onClick = { onDelete(task.id) }) {
-                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Excluir tarefa", tint = Muted)
-            }
-        }
-    }
-}
-
-@Composable
-private fun AddTaskDialog(initialTask: PlannerTask? = null, onDismiss: () -> Unit, onSave: (String, String, String, Long?, String) -> Unit) {
-    var title by remember(initialTask?.id) { mutableStateOf(initialTask?.title ?: "") }
-    var priority by remember(initialTask?.id) { mutableStateOf(initialTask?.priority ?: "Média") }
-    var recurrence by remember(initialTask?.id) { mutableStateOf(initialTask?.recurrence ?: "Não se repete") }
-    var dueDate by remember(initialTask?.id) { mutableStateOf(initialTask?.dueDate ?: "") }
-    var dueDateError by remember { mutableStateOf(false) }
-    var reminderDateTime by remember(initialTask?.id) {
-        mutableStateOf(initialTask?.reminderAt?.let {
-            java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
-        } ?: "")
-    }
-    var reminderError by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (initialTask == null) "Nova tarefa" else "Editar tarefa", color = Ink, fontWeight = FontWeight.Bold) },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("O que você precisa fazer?") },
-                    singleLine = true
-                )
-                Spacer(Modifier.height(14.dp))
-                Text("Prioridade", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Baixa", "Média", "Alta").forEach { option ->
-                        Button(
-                            onClick = { priority = option },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (priority == option) Accent else SoftAccent,
-                                contentColor = if (priority == option) Color.White else Accent
-                            ),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            Text(option, fontSize = 11.sp)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(value = dueDate, onValueChange = { dueDate = it; dueDateError = false }, label = { Text("Prazo (AAAA-MM-DD)") }, singleLine = true, placeholder = { Text("Opcional") })
-                if (dueDateError) Text("Informe uma data válida no formato AAAA-MM-DD.", color = Color.Red, fontSize = 11.sp)
-                OutlinedTextField(value = reminderDateTime, onValueChange = { reminderDateTime = it; reminderError = false }, label = { Text("Lembrete (AAAA-MM-DD HH:mm)") }, singleLine = true, placeholder = { Text("Opcional") })
-                if (reminderError) Text("Informe uma data e horário futuros no formato indicado.", color = Color.Red, fontSize = 11.sp)
-                Text("Repetição", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                listOf("Não se repete", "Diariamente", "Dias úteis", "Semanalmente", "Mensalmente").forEach { option ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = recurrence == option, onClick = { recurrence = option })
-                        Text(option, color = Ink, fontSize = 12.sp)
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                val reminder = if (reminderDateTime.isBlank()) null else runCatching { LocalDateTime.parse(reminderDateTime.trim(), DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrNull()
-                val valid = reminderDateTime.isBlank() || (reminder != null && reminder > System.currentTimeMillis())
-                val validDueDate = dueDate.isBlank() || runCatching { LocalDate.parse(dueDate.trim()) }.isSuccess
-                reminderError = !valid
-                dueDateError = !validDueDate
-                if (title.isNotBlank() && valid && validDueDate) onSave(title.trim(), priority, recurrence, reminder, dueDate.trim())
-            }, enabled = title.isNotBlank()) {
-                Text(if (initialTask == null) "Adicionar" else "Salvar alterações")
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
-        containerColor = Color.White
-    )
-}
-
-@Composable
-private fun SummaryCard(title: String, value: String, detail: String, modifier: Modifier = Modifier) {
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Column(modifier = Modifier.padding(18.dp)) {
-            Text(title, color = Muted, fontSize = 12.sp)
-            Spacer(Modifier.height(10.dp))
-            Text(value, color = Ink, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            Text(detail, color = Muted, fontSize = 11.sp)
-        }
-    }
-}
-
-@Composable
-private fun InfoCard(title: String, description: String) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Row(modifier = Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                Spacer(Modifier.height(5.dp))
-                Text(description, color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
-            }
-        }
-    }
-}
