@@ -1,0 +1,73 @@
+package com.juliaemanuelep.plannerchatgpt
+
+import androidx.room.withTransaction
+import org.json.JSONArray
+import org.json.JSONObject
+
+object PlannerBackup {
+    suspend fun export(database: PlannerDatabase): String {
+        val root = JSONObject()
+        root.put("format", "meu-planner-backup")
+        root.put("version", 1)
+        val tasks = JSONArray()
+        database.taskDao().allTasks().forEach { tasks.put(JSONObject().put("id",it.id).put("title",it.title).put("priority",it.priority).put("completed",it.completed).put("createdAt",it.createdAt).put("linkedGoalStepId",it.linkedGoalStepId ?: JSONObject.NULL).put("recurrence",it.recurrence)) }
+        root.put("tasks",tasks)
+        val events = JSONArray()
+        database.eventDao().allEvents().forEach { events.put(JSONObject().put("id",it.id).put("title",it.title).put("date",it.date).put("startTime",it.startTime).put("durationMinutes",it.durationMinutes)) }
+        root.put("events",events)
+        val goals = JSONArray()
+        database.goalDao().allGoals().forEach { goals.put(JSONObject().put("id",it.id).put("title",it.title).put("description",it.description).put("targetDate",it.targetDate).put("createdAt",it.createdAt)) }
+        root.put("goals",goals)
+        val subs = JSONArray()
+        database.goalDao().allSubareas().forEach { subs.put(JSONObject().put("id",it.id).put("goalId",it.goalId).put("title",it.title)) }
+        root.put("subareas",subs)
+        val steps = JSONArray()
+        database.goalDao().allSteps().forEach { steps.put(JSONObject().put("id",it.id).put("goalId",it.goalId).put("title",it.title).put("completed",it.completed).put("linkedTaskId",it.linkedTaskId ?: JSONObject.NULL).put("completedAt",it.completedAt ?: JSONObject.NULL)) }
+        root.put("steps",steps)
+        val habits = JSONArray()
+        database.habitDao().allHabits().forEach { habits.put(JSONObject().put("id",it.id).put("title",it.title).put("frequency",it.frequency).put("area",it.area).put("customDays",it.customDays)) }
+        root.put("habits",habits)
+        val checks = JSONArray()
+        database.habitDao().allChecks().forEach { checks.put(JSONObject().put("habitId",it.habitId).put("date",it.date).put("completedAt",it.completedAt)) }
+        root.put("checks",checks)
+        return root.toString(2)
+    }
+
+    suspend fun restore(database: PlannerDatabase, json: String) {
+        val root = JSONObject(json)
+        require(root.optString("format") == "meu-planner-backup") { "Este arquivo não é um backup do Meu Planner." }
+        require(root.optInt("version") == 1) { "Versão de backup não compatível." }
+        fun JSONArray.items(block: (JSONObject) -> Unit) { for (i in 0 until length()) block(getJSONObject(i)) }
+        fun JSONObject.nullableLong(key: String): Long? = if (isNull(key) || !has(key)) null else getLong(key)
+        val tasks = mutableListOf<PlannerTask>()
+        root.getJSONArray("tasks").items { tasks.add(PlannerTask(it.getLong("id"),it.getString("title"),it.getString("priority"),it.getBoolean("completed"),it.getLong("createdAt"),it.nullableLong("linkedGoalStepId"),it.optString("recurrence","Não se repete"))) }
+        val events = mutableListOf<PlannerEvent>()
+        root.getJSONArray("events").items { events.add(PlannerEvent(it.getLong("id"),it.getString("title"),it.getString("date"),it.getString("startTime"),it.getInt("durationMinutes"))) }
+        val goals = mutableListOf<PlannerGoal>()
+        root.getJSONArray("goals").items { goals.add(PlannerGoal(it.getLong("id"),it.getString("title"),it.optString("description"),it.optString("targetDate"),it.getLong("createdAt"))) }
+        val subs = mutableListOf<PlannerGoalSubarea>()
+        root.getJSONArray("subareas").items { subs.add(PlannerGoalSubarea(it.getLong("id"),it.getLong("goalId"),it.getString("title"))) }
+        val steps = mutableListOf<PlannerGoalStep>()
+        root.getJSONArray("steps").items { steps.add(PlannerGoalStep(it.getLong("id"),it.getLong("goalId"),it.getString("title"),it.getBoolean("completed"),it.nullableLong("linkedTaskId"),it.nullableLong("completedAt"))) }
+        val habits = mutableListOf<PlannerHabit>()
+        root.getJSONArray("habits").items { habits.add(PlannerHabit(it.getLong("id"),it.getString("title"),it.getString("frequency"),it.getString("area"),it.optString("customDays"))) }
+        val checks = mutableListOf<PlannerHabitCheck>()
+        root.getJSONArray("checks").items { checks.add(PlannerHabitCheck(it.getLong("habitId"),it.getString("date"),it.getLong("completedAt"))) }
+        database.withTransaction {
+            database.habitDao().clearChecks()
+            database.habitDao().clearHabits()
+            database.goalDao().clearSteps()
+            database.goalDao().clearSubareas()
+            database.goalDao().clearGoals()
+            database.taskDao().clearTasks()
+            database.eventDao().clearEvents()
+            if (tasks.isNotEmpty()) database.taskDao().insertTasks(tasks)
+            if (events.isNotEmpty()) database.eventDao().insertEvents(events)
+            if (goals.isNotEmpty()) database.goalDao().insertGoals(goals)
+            if (subs.isNotEmpty()) database.goalDao().insertSubareas(subs)
+            if (steps.isNotEmpty()) database.goalDao().insertSteps(steps)
+            if (habits.isNotEmpty()) database.habitDao().insertHabits(habits)
+            if (checks.isNotEmpty()) database.habitDao().insertChecks(checks)
+        }
+    }
+}
