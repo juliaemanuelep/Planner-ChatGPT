@@ -45,6 +45,7 @@ fun FinanceScreen() {
     var editingEntry by remember { mutableStateOf<PlannerFinanceEntry?>(null) }
     var showBudgetDialog by remember { mutableStateOf(false) }
     var showRecurringDialog by remember { mutableStateOf(false) }
+    var editingBill by remember { mutableStateOf<PlannerRecurringBill?>(null) }
     var showSavingsDialog by remember { mutableStateOf(false) }
     var contributionGoal by remember { mutableStateOf<PlannerSavingsGoal?>(null) }
     var selectedMonth by remember { mutableStateOf(YearMonth.now()) }
@@ -123,7 +124,7 @@ fun FinanceScreen() {
         Spacer(Modifier.height(16.dp))
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text("Contas fixas", color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
-            TextButton(onClick = { showRecurringDialog = true }) { Text("Adicionar", color = Accent) }
+            TextButton(onClick = { editingBill = null; showRecurringDialog = true }) { Text("Adicionar", color = Accent) }
         }
         if (recurringBills.isEmpty()) {
             FinanceInfoCard("Nenhuma conta cadastrada", "Cadastre aluguel, internet, água, energia e outras despesas que se repetem.")
@@ -139,6 +140,7 @@ fun FinanceScreen() {
                             Text(money.format(bill.amountCents / 100.0), color = Ink, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         }
                         Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                            TextButton(onClick = { editingBill = bill; showRecurringDialog = true }) { Text("Editar", color = Accent, fontSize = 11.sp) }
                             TextButton(onClick = {
                                 scope.launch {
                                     val day = bill.dueDay.coerceAtMost(month.lengthOfMonth())
@@ -301,10 +303,12 @@ fun FinanceScreen() {
         )
     }
     if (showRecurringDialog) FinanceRecurringDialog(
-        onDismiss = { showRecurringDialog = false },
-        onSave = { title, amount, category, dueDay ->
-            scope.launch { recurringDao.insert(PlannerRecurringBill(title = title, amountCents = amount, category = category, dueDay = dueDay)) }
+        initialBill = editingBill,
+        onDismiss = { showRecurringDialog = false; editingBill = null },
+        onSave = { bill ->
+            scope.launch { if (bill.id == 0L) recurringDao.insert(bill) else recurringDao.update(bill) }
             showRecurringDialog = false
+            editingBill = null
         }
     )
     if (showBudgetDialog) FinanceBudgetDialog(
@@ -415,15 +419,15 @@ private fun FinanceBudgetDialog(onDismiss: () -> Unit, onSave: (String, Long) ->
 }
 
 @Composable
-private fun FinanceRecurringDialog(onDismiss: () -> Unit, onSave: (String, Long, String, Int) -> Unit) {
+private fun FinanceRecurringDialog(initialBill: PlannerRecurringBill? = null, onDismiss: () -> Unit, onSave: (PlannerRecurringBill) -> Unit) {
     val categories = listOf("Moradia", "Contas", "Transporte", "Saúde", "Educação", "Outros")
-    var title by remember { mutableStateOf("") }
-    var amount by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("Contas") }
-    var dueDay by remember { mutableStateOf("10") }
+    var title by remember { mutableStateOf(initialBill?.title ?: "") }
+    var amount by remember { mutableStateOf(initialBill?.let { "%.2f".format(Locale.US, it.amountCents / 100.0) } ?: "") }
+    var category by remember { mutableStateOf(initialBill?.category ?: "Contas") }
+    var dueDay by remember { mutableStateOf((initialBill?.dueDay ?: 10).toString()) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Nova conta fixa", color = Ink, fontWeight = FontWeight.Bold) },
+        title = { Text(if (initialBill == null) "Nova conta fixa" else "Editar conta fixa", color = Ink, fontWeight = FontWeight.Bold) },
         text = {
             Column {
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Nome da conta") }, singleLine = true)
@@ -445,7 +449,7 @@ private fun FinanceRecurringDialog(onDismiss: () -> Unit, onSave: (String, Long,
             TextButton(onClick = {
                 val cents = amount.replace(",", ".").toBigDecimalOrNull()?.movePointRight(2)?.toLong()
                 val day = dueDay.toIntOrNull()
-                if (title.isNotBlank() && cents != null && cents > 0 && day != null && day in 1..31) onSave(title.trim(), cents, category, day)
+                if (title.isNotBlank() && cents != null && cents > 0 && day != null && day in 1..31) onSave(PlannerRecurringBill(id = initialBill?.id ?: 0L, title = title.trim(), amountCents = cents, category = category, dueDay = day, active = initialBill?.active ?: true, lastLaunchedMonth = initialBill?.lastLaunchedMonth ?: ""))
             }) { Text("Salvar conta") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
