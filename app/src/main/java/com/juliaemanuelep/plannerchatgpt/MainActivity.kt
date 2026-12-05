@@ -853,6 +853,7 @@ private fun ReportsScreen() {
     val eventDao = database.eventDao()
     val scope = rememberCoroutineScope()
     var restoreUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var taskReportFilter by remember { mutableStateOf("Pendentes") }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch {
             runCatching {
@@ -881,9 +882,15 @@ private fun ReportsScreen() {
     val completedHabits = checks.size
     val possibleHabitChecks = habits.size * today.dayOfMonth
     val habitRate = if (possibleHabitChecks == 0) 0 else (completedHabits * 100 / possibleHabitChecks).coerceAtMost(100)
-    val highPriority = tasks.count { !it.completed && it.priority == "Alta" }
-    val mediumPriority = tasks.count { !it.completed && it.priority == "Média" }
-    val lowPriority = tasks.count { !it.completed && it.priority == "Baixa" }
+    val reportTasks = when (taskReportFilter) {
+        "Concluídas" -> tasks.filter { it.completed }
+        "Todas" -> tasks
+        else -> tasks.filter { !it.completed }
+    }
+    val reportTaskTotal = reportTasks.size
+    val highPriority = reportTasks.count { it.priority == "Alta" }
+    val mediumPriority = reportTasks.count { it.priority == "Média" }
+    val lowPriority = reportTasks.count { it.priority == "Baixa" }
 
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Text("BACKUP E SEGURANÇA", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
@@ -922,10 +929,19 @@ private fun ReportsScreen() {
         Text("TAREFAS POR PRIORIDADE", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
         Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(15.dp)) {
-                PriorityReportRow("Alta", highPriority, pendingTasks)
-                PriorityReportRow("Média", mediumPriority, pendingTasks)
-                PriorityReportRow("Baixa", lowPriority, pendingTasks)
-                if (pendingTasks == 0) Text("Nenhuma tarefa pendente no momento.", color = Muted, fontSize = 11.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf("Pendentes", "Concluídas", "Todas").forEach { option ->
+                        TextButton(onClick = { taskReportFilter = option }, modifier = Modifier.weight(1f)) {
+                            Text(option, color = if (taskReportFilter == option) Accent else Muted, fontSize = 10.sp, fontWeight = if (taskReportFilter == option) FontWeight.Bold else FontWeight.Normal)
+                        }
+                    }
+                }
+                Text("$reportTaskTotal tarefas no filtro", color = Muted, fontSize = 10.sp)
+                Spacer(Modifier.height(7.dp))
+                PriorityReportRow("Alta", highPriority, reportTaskTotal)
+                PriorityReportRow("Média", mediumPriority, reportTaskTotal)
+                PriorityReportRow("Baixa", lowPriority, reportTaskTotal)
+                if (reportTaskTotal == 0) Text("Não há tarefas neste filtro.", color = Muted, fontSize = 11.sp)
             }
         }
         Spacer(Modifier.height(18.dp))
