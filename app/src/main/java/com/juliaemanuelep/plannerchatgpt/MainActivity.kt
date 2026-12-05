@@ -870,39 +870,102 @@ private fun PriorityReportRow(label: String, count: Int, total: Int) {
 
 @Composable
 private fun HomeScreen(tasks: List<PlannerTask>) {
-    val pending = tasks.count { !it.completed }
+    val context = LocalContext.current
+    val database = remember {
+        Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
+            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4)
+            .build()
+    }
+    val today = LocalDate.now()
+    val goals by database.goalDao().observeGoals().collectAsState(initial = emptyList())
+    val steps by database.goalDao().observeAllSteps().collectAsState(initial = emptyList())
+    val habits by database.habitDao().observeHabits().collectAsState(initial = emptyList())
+    val checks by database.habitDao().observeChecks(today.toString(), today.toString()).collectAsState(initial = emptyList())
+    val events by database.eventDao().observeBetween(today.toString(), today.toString()).collectAsState(initial = emptyList())
+    val pending = tasks.filter { !it.completed }
     val completed = tasks.count { it.completed }
-    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-        Text(
-            "VISÃO GERAL",
-            color = Muted,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.5.sp
-        )
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-            SummaryCard("Tarefas", pending.toString(), "pendentes", Modifier.weight(1f))
-            SummaryCard("Concluídas", completed.toString(), "finalizadas", Modifier.weight(1f))
+    val doneHabits = checks.map { it.habitId }.distinct().size
+    val goalProgress = if (steps.isEmpty()) 0 else steps.count { it.completed } * 100 / steps.size
+    val greeting = when (java.time.LocalTime.now().hour) {
+        in 5..11 -> "Bom dia!"
+        in 12..17 -> "Boa tarde!"
+        else -> "Boa noite!"
+    }
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Text(greeting, color = Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(today.format(DateTimeFormatter.ofPattern("EEEE, dd 'de' MMMM", java.util.Locale("pt", "BR"))), color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(18.dp))
+        Card(colors = CardDefaults.cardColors(containerColor = SoftAccent), shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp)) {
+                Text("Seu dia em foco", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("Um passo de cada vez. Organize o que importa hoje.", color = Muted, fontSize = 12.sp)
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    DashboardMetric("Pendentes", pending.size.toString(), Modifier.weight(1f))
+                    DashboardMetric("Concluídas", completed.toString(), Modifier.weight(1f))
+                    DashboardMetric("Compromissos", events.size.toString(), Modifier.weight(1f))
+                }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("MINHA ROTINA", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+        Spacer(Modifier.height(9.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
+            SummaryCard("Hábitos", "$doneHabits/${habits.size}", "feitos hoje", Modifier.weight(1f))
+            SummaryCard("Metas", goals.size.toString(), "$goalProgress% das etapas", Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("TAREFAS PRIORITÁRIAS", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        Spacer(Modifier.height(8.dp))
+        val priorityTasks = pending.sortedBy { when (it.priority) { "Alta" -> 0; "Média" -> 1; else -> 2 } }.take(4)
+        if (priorityTasks.isEmpty()) {
+            InfoCard("Tudo em dia!", "Você não tem tarefas pendentes. Aproveite para planejar os próximos passos.")
+        } else {
+            priorityTasks.forEach { task ->
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(13.dp)) {
+                        Text(task.title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text("Prioridade ${task.priority}", color = if (task.priority == "Alta") Accent else Muted, fontSize = 10.sp)
+                    }
+                }
+                Spacer(Modifier.height(7.dp))
+            }
         }
         Spacer(Modifier.height(12.dp))
-        SummaryCard("Metas em andamento", "0", "Continue avançando um passo por vez.", Modifier.fillMaxWidth())
-        Spacer(Modifier.height(24.dp))
-        Text(
-            "PRÓXIMAS ETAPAS",
-            color = Muted,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.5.sp
-        )
+        Text("AGENDA DE HOJE", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        Spacer(Modifier.height(8.dp))
+        if (events.isEmpty()) InfoCard("Sem compromissos hoje", "Sua agenda está livre por enquanto.")
+        else events.take(4).forEach { event ->
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(13.dp)) {
+                    Text(event.startTime, color = Accent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Column(Modifier.padding(start = 12.dp)) {
+                        Text(event.title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text("${event.durationMinutes} minutos", color = Muted, fontSize = 10.sp)
+                    }
+                }
+            }
+            Spacer(Modifier.height(7.dp))
+        }
         Spacer(Modifier.height(12.dp))
-        InfoCard("Planeje sua semana", "Use a agenda para visualizar seus compromissos.")
-        Spacer(Modifier.height(10.dp))
-        InfoCard("Acompanhe suas metas", "Divida objetivos maiores em etapas menores.")
-        Spacer(Modifier.height(10.dp))
-        InfoCard("Crie bons hábitos", "Registre sua constância e acompanhe sua evolução.")
-        Spacer(Modifier.height(18.dp))
-        Text("MEU PLANNER 3.0 • EM DESENVOLVIMENTO", color = Muted, fontSize = 10.sp, letterSpacing = 1.sp)
+        Text("ACOMPANHAMENTO DAS METAS", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        Spacer(Modifier.height(8.dp))
+        if (goals.isEmpty()) InfoCard("Defina uma meta", "Transforme seus objetivos em pequenas etapas possíveis.")
+        else goals.take(3).forEach { goal ->
+            val goalSteps = steps.filter { it.goalId == goal.id }
+            val percent = if (goalSteps.isEmpty()) 0 else goalSteps.count { it.completed } * 100 / goalSteps.size
+            ReportProgressCard(goal.title, percent, "${goalSteps.count { it.completed }} de ${goalSteps.size} etapas")
+            Spacer(Modifier.height(7.dp))
+        }
+        Spacer(Modifier.height(14.dp))
+    }
+}
+
+@Composable
+private fun DashboardMetric(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
+        Text(value, color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = Muted, fontSize = 10.sp)
     }
 }
 
