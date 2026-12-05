@@ -1,0 +1,141 @@
+package com.juliaemanuelep.plannerchatgpt
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.room.Room
+import kotlinx.coroutines.launch
+import java.text.NumberFormat
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+@Composable
+fun FinanceScreen() {
+    val context = LocalContext.current
+    val db = remember {
+        Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
+            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5, PlannerDatabase.MIGRATION_5_6, PlannerDatabase.MIGRATION_6_7)
+            .build()
+    }
+    val dao = db.financeDao()
+    val entries by dao.observeEntries().collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    var showDialog by remember { mutableStateOf(false) }
+    val month = YearMonth.now()
+    val monthEntries = entries.filter { it.date.startsWith(month.toString()) }
+    val income = monthEntries.filter { it.type == "Receita" }.sumOf { it.amountCents }
+    val expenses = monthEntries.filter { it.type == "Despesa" }.sumOf { it.amountCents }
+    val money = remember { NumberFormat.getCurrencyInstance(Locale("pt", "BR")) }
+    val dateFormat = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+
+    Column(Modifier.fillMaxSize()) {
+        Text("RESUMO DO MÊS", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        Spacer(Modifier.height(8.dp))
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp)) {
+                Text("Saldo do mês", color = Muted, fontSize = 12.sp)
+                Text(money.format((income - expenses) / 100.0), color = Ink, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column {
+                        Text("Receitas", color = Muted, fontSize = 11.sp)
+                        Text(money.format(income / 100.0), color = Color(0xFF23845A), fontWeight = FontWeight.SemiBold)
+                    }
+                    Column {
+                        Text("Despesas", color = Muted, fontSize = 11.sp)
+                        Text(money.format(expenses / 100.0), color = Color(0xFFC14B62), fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.weight(1f)) {
+                Text("Lançamentos", color = Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("Movimentações de " + month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale("pt", "BR"))), color = Muted, fontSize = 11.sp)
+            }
+            FloatingActionButton(onClick = { showDialog = true }, containerColor = Accent, contentColor = Color.White, shape = RoundedCornerShape(15.dp)) { Text("+", fontSize = 24.sp) }
+        }
+        Spacer(Modifier.height(10.dp))
+        if (monthEntries.isEmpty()) {
+            InfoCard("Nenhum lançamento neste mês", "Adicione uma receita ou despesa para começar a acompanhar seu dinheiro.")
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(monthEntries, key = { it.id }) { entry ->
+                    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(entry.title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                Text(entry.category + " • " + runCatching { LocalDate.parse(entry.date).format(dateFormat) }.getOrDefault(entry.date), color = Muted, fontSize = 10.sp)
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text((if (entry.type == "Receita") "+ " else "− ") + money.format(entry.amountCents / 100.0), color = if (entry.type == "Receita") Color(0xFF23845A) else Color(0xFFC14B62), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                TextButton(onClick = { scope.launch { dao.delete(entry.id) } }) { Text("Excluir", color = Muted, fontSize = 10.sp) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (showDialog) FinanceEntryDialog(onDismiss = { showDialog = false }) { title, amount, type, category, date, note ->
+        scope.launch { dao.insert(PlannerFinanceEntry(title = title, amountCents = amount, type = type, category = category, date = date, note = note)) }
+        showDialog = false
+    }
+}
+
+@Composable
+private fun FinanceEntryDialog(onDismiss: () -> Unit, onSave: (String, Long, String, String, String, String) -> Unit) {
+    var title by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var type by remember { mutableStateOf("Despesa") }
+    var category by remember { mutableStateOf("Alimentação") }
+    var date by remember { mutableStateOf(LocalDate.now().toString()) }
+    var note by remember { mutableStateOf("") }
+    val categories = if (type == "Receita") listOf("Salário", "Renda extra", "Investimentos", "Outros") else listOf("Alimentação", "Moradia", "Transporte", "Saúde", "Lazer", "Compras", "Contas", "Educação", "Outros")
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Novo lançamento", color = Ink, fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Receita", "Despesa").forEach { option ->
+                        Button(onClick = { type = option; category = if (option == "Receita") "Salário" else "Alimentação" }, colors = ButtonDefaults.buttonColors(containerColor = if (type == option) Accent else SoftAccent, contentColor = if (type == option) Color.White else Accent), modifier = Modifier.weight(1f)) { Text(option) }
+                    }
+                }
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Descrição") }, singleLine = true)
+                OutlinedTextField(value = amount, onValueChange = { amount = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, label = { Text("Valor (R$)") }, singleLine = true)
+                Text("Categoria", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    categories.take(3).forEach { option -> TextButton(onClick = { category = option }) { Text(if (category == option) "✓ " + option else option, color = if (category == option) Accent else Muted, fontSize = 9.sp) } }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    categories.drop(3).forEach { option -> TextButton(onClick = { category = option }) { Text(if (category == option) "✓ " + option else option, color = if (category == option) Accent else Muted, fontSize = 9.sp) } }
+                }
+                OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text("Data (AAAA-MM-DD)") }, singleLine = true)
+                OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Observação (opcional)") }, singleLine = true)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val cents = amount.replace(",", ".").toBigDecimalOrNull()?.movePointRight(2)?.toLong()
+                val validDate = runCatching { LocalDate.parse(date) }.isSuccess
+                if (title.isNotBlank() && cents != null && cents > 0 && validDate) onSave(title.trim(), cents, type, category, date, note.trim())
+            }) { Text("Salvar") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        containerColor = Color.White
+    )
+}
