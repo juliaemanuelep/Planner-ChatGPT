@@ -5,6 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.ui.platform.LocalContext
 import androidx.room.Room
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
@@ -106,7 +108,7 @@ private fun PlannerApp() {
             context.applicationContext,
             PlannerDatabase::class.java,
             "meu-planner.db"
-        ).build().taskDao()
+        ).addMigrations(PlannerDatabase.MIGRATION_1_2).build().taskDao()
     }
     val tasks by dao.observeAll().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
@@ -154,6 +156,7 @@ private fun PlannerApp() {
                             scope.launch { dao.delete(id) }
                         }
                     )
+                    2 -> CalendarScreen()
                     else -> {
                         Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                             InfoCard(
@@ -187,6 +190,194 @@ private fun PlannerApp() {
             }
         )
     }
+}
+
+
+@Composable
+private fun CalendarScreen() {
+    val context = LocalContext.current
+    val database = remember {
+        Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
+            .addMigrations(PlannerDatabase.MIGRATION_1_2)
+            .build()
+    }
+    val dao = database.eventDao()
+    val scope = rememberCoroutineScope()
+    val formatter = remember { DateTimeFormatter.ofPattern("dd/MM/yyyy") }
+    var selectedDate by remember { mutableStateOf(LocalDate.now()) }
+    var mode by remember { mutableStateOf("Mês") }
+    var showDialog by remember { mutableStateOf(false) }
+
+    val start = when (mode) {
+        "Semana" -> selectedDate.with(java.time.DayOfWeek.MONDAY)
+        "Mês" -> selectedDate.withDayOfMonth(1)
+        else -> selectedDate
+    }
+    val end = when (mode) {
+        "Semana" -> start.plusDays(6)
+        "Mês" -> start.withDayOfMonth(start.lengthOfMonth())
+        else -> selectedDate
+    }
+    val events by dao.observeBetween(start.toString(), end.toString()).collectAsState(initial = emptyList())
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf("Dia", "Semana", "Mês").forEach { option ->
+                Button(
+                    onClick = { mode = option },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (mode == option) Accent else SoftAccent,
+                        contentColor = if (mode == option) Color.White else Accent
+                    ),
+                    modifier = Modifier.weight(1f)
+                ) { Text(option) }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            TextButton(onClick = {
+                selectedDate = when (mode) {
+                    "Dia" -> selectedDate.minusDays(1)
+                    "Semana" -> selectedDate.minusWeeks(1)
+                    else -> selectedDate.minusMonths(1)
+                }
+            }) { Text("‹") }
+            Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    if (mode == "Mês") selectedDate.format(DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale("pt", "BR")))
+                    else if (mode == "Semana") "${start.format(formatter)} – ${end.format(formatter)}"
+                    else selectedDate.format(formatter),
+                    color = Ink, fontWeight = FontWeight.Bold
+                )
+                TextButton(onClick = { selectedDate = LocalDate.now() }) { Text("Hoje") }
+            }
+            TextButton(onClick = {
+                selectedDate = when (mode) {
+                    "Dia" -> selectedDate.plusDays(1)
+                    "Semana" -> selectedDate.plusWeeks(1)
+                    else -> selectedDate.plusMonths(1)
+                }
+            }) { Text("›") }
+        }
+        if (mode == "Mês") {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                listOf("S", "T", "Q", "Q", "S", "S", "D").forEach {
+                    Text(it, color = Muted, fontSize = 11.sp, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
+            }
+            val firstOffset = (start.dayOfWeek.value % 7)
+            val cells = (0 until firstOffset).map { null } + (1..start.lengthOfMonth()).map { it }
+            cells.chunked(7).forEach { week ->
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    week.forEach { day ->
+                        if (day == null) Spacer(Modifier.weight(1f).height(38.dp))
+                        else {
+                            val date = start.withDayOfMonth(day)
+                            val hasEvent = events.any { it.date == date.toString() }
+                            Button(
+                                onClick = { selectedDate = date; mode = "Dia" },
+                                modifier = Modifier.weight(1f).height(38.dp),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (date == selectedDate) Accent else if (hasEvent) SoftAccent else Color.White,
+                                    contentColor = if (date == selectedDate) Color.White else Ink
+                                )
+                            ) { Text(day.toString(), fontSize = 11.sp) }
+                        }
+                    }
+                    repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        } else if (mode == "Semana") {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                (0..6).forEach { offset ->
+                    val date = start.plusDays(offset.toLong())
+                    Button(
+                        onClick = { selectedDate = date; mode = "Dia" },
+                        modifier = Modifier.weight(1f).height(54.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(2.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (date == selectedDate) Accent else Color.White,
+                            contentColor = if (date == selectedDate) Color.White else Ink
+                        )
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale("pt", "BR")), fontSize = 9.sp)
+                            Text(date.dayOfMonth.toString(), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text(if (mode == "Dia") "Compromissos do dia" else "Compromissos do período", color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Button(onClick = { showDialog = true }) {
+                Icon(Icons.Rounded.Add, contentDescription = null)
+                Text(" Novo")
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        if (events.isEmpty()) {
+            InfoCard("Agenda livre", "Nenhum compromisso neste período. Adicione um evento para organizar seu dia.")
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(events, key = { it.id }) { event ->
+                    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(14.dp)) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(event.title, color = Ink, fontWeight = FontWeight.SemiBold)
+                                Text("${LocalDate.parse(event.date).format(formatter)} • ${event.startTime} • ${event.durationMinutes} min", color = Muted, fontSize = 11.sp)
+                            }
+                            IconButton(onClick = { scope.launch { dao.delete(event.id) } }) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Excluir compromisso", tint = Muted)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (showDialog) {
+        AddEventDialog(
+            date = selectedDate.toString(),
+            onDismiss = { showDialog = false },
+            onSave = { title, time, duration ->
+                scope.launch { dao.insert(PlannerEvent(title = title, date = selectedDate.toString(), startTime = time, durationMinutes = duration)) }
+                showDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun AddEventDialog(date: String, onDismiss: () -> Unit, onSave: (String, String, Int) -> Unit) {
+    var title by remember { mutableStateOf("") }
+    var time by remember { mutableStateOf("09:00") }
+    var duration by remember { mutableStateOf("60") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Novo compromisso", color = Ink, fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                Text("Data: ${LocalDate.parse(date).format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))}", color = Muted, fontSize = 12.sp)
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Nome do compromisso") }, singleLine = true)
+                OutlinedTextField(value = time, onValueChange = { time = it }, label = { Text("Horário (HH:mm)") }, singleLine = true)
+                OutlinedTextField(value = duration, onValueChange = { duration = it.filter(Char::isDigit) }, label = { Text("Duração em minutos") }, singleLine = true)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val minutes = duration.toIntOrNull()
+                val validTime = runCatching { java.time.LocalTime.parse(time) }.isSuccess
+                if (title.isNotBlank() && minutes != null && minutes > 0 && validTime) onSave(title.trim(), time, minutes)
+            }) { Text("Salvar") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        containerColor = Color.White
+    )
 }
 
 @Composable
