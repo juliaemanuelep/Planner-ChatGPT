@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Repeat
@@ -152,6 +153,7 @@ private fun PlannerApp() {
     val tasks by dao.observeAll().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var showAddTask by remember { mutableStateOf(false) }
+    var editingTask by remember { mutableStateOf<PlannerTask?>(null) }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -190,7 +192,8 @@ private fun PlannerApp() {
                     0 -> HomeScreen(tasks)
                     1 -> TasksScreen(
                         tasks = tasks,
-                        onAddClick = { showAddTask = true },
+                        onAddClick = { editingTask = null; showAddTask = true },
+                        onEdit = { task -> editingTask = task; showAddTask = true },
                         onToggle = { task, checked ->
                             scope.launch {
                                 dao.update(task.copy(completed = checked))
@@ -242,13 +245,22 @@ private fun PlannerApp() {
 
     if (showAddTask) {
         AddTaskDialog(
-            onDismiss = { showAddTask = false },
+            initialTask = editingTask,
+            onDismiss = { showAddTask = false; editingTask = null },
             onSave = { title, priority, recurrence, reminderAt ->
                 scope.launch {
-                    val taskId = dao.insert(PlannerTask(title = title, priority = priority, recurrence = recurrence, reminderAt = reminderAt))
-                    if (reminderAt != null) PlannerReminders.schedule(context, taskId, title, "Sua tarefa está programada para agora.", reminderAt)
+                    val current = editingTask
+                    if (current == null) {
+                        val taskId = dao.insert(PlannerTask(title = title, priority = priority, recurrence = recurrence, reminderAt = reminderAt))
+                        if (reminderAt != null) PlannerReminders.schedule(context, taskId, title, "Sua tarefa está programada para agora.", reminderAt)
+                    } else {
+                        PlannerReminders.cancel(context, current.id)
+                        dao.update(current.copy(title = title, priority = priority, recurrence = recurrence, reminderAt = reminderAt))
+                        if (reminderAt != null && !current.completed) PlannerReminders.schedule(context, current.id, title, "Sua tarefa está programada para agora.", reminderAt)
+                    }
                 }
                 showAddTask = false
+                editingTask = null
             }
         )
     }
@@ -1075,6 +1087,7 @@ private fun DashboardMetric(label: String, value: String, modifier: Modifier = M
 private fun TasksScreen(
     tasks: List<PlannerTask>,
     onAddClick: () -> Unit,
+    onEdit: (PlannerTask) -> Unit,
     onToggle: (PlannerTask, Boolean) -> Unit,
     onDelete: (Long) -> Unit
 ) {
@@ -1114,7 +1127,7 @@ private fun TasksScreen(
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(tasks, key = { it.id }) { task ->
-                    TaskItem(task, onToggle, onDelete)
+                    TaskItem(task, onToggle, onDelete, onEdit)
                 }
             }
         }
@@ -1122,7 +1135,7 @@ private fun TasksScreen(
 }
 
 @Composable
-private fun TaskItem(task: PlannerTask, onToggle: (PlannerTask, Boolean) -> Unit, onDelete: (Long) -> Unit) {
+private fun TaskItem(task: PlannerTask, onToggle: (PlannerTask, Boolean) -> Unit, onDelete: (Long) -> Unit, onEdit: (PlannerTask) -> Unit) {
     Card(
         colors = CardDefaults.cardColors(containerColor = Color.White),
         shape = RoundedCornerShape(18.dp),
@@ -1153,6 +1166,9 @@ private fun TaskItem(task: PlannerTask, onToggle: (PlannerTask, Boolean) -> Unit
                     Text("Lembrete: $reminderLabel", color = Accent, fontSize = 10.sp)
                 }
             }
+            IconButton(onClick = { onEdit(task) }) {
+                Icon(Icons.Rounded.Edit, contentDescription = "Editar tarefa", tint = Accent)
+            }
             IconButton(onClick = { onDelete(task.id) }) {
                 Icon(Icons.Rounded.DeleteOutline, contentDescription = "Excluir tarefa", tint = Muted)
             }
@@ -1161,15 +1177,19 @@ private fun TaskItem(task: PlannerTask, onToggle: (PlannerTask, Boolean) -> Unit
 }
 
 @Composable
-private fun AddTaskDialog(onDismiss: () -> Unit, onSave: (String, String, String, Long?) -> Unit) {
-    var title by remember { mutableStateOf("") }
-    var priority by remember { mutableStateOf("Média") }
-    var recurrence by remember { mutableStateOf("Não se repete") }
-    var reminderDateTime by remember { mutableStateOf("") }
+private fun AddTaskDialog(initialTask: PlannerTask? = null, onDismiss: () -> Unit, onSave: (String, String, String, Long?) -> Unit) {
+    var title by remember(initialTask?.id) { mutableStateOf(initialTask?.title ?: "") }
+    var priority by remember(initialTask?.id) { mutableStateOf(initialTask?.priority ?: "Média") }
+    var recurrence by remember(initialTask?.id) { mutableStateOf(initialTask?.recurrence ?: "Não se repete") }
+    var reminderDateTime by remember(initialTask?.id) {
+        mutableStateOf(initialTask?.reminderAt?.let {
+            java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+        } ?: "")
+    }
     var reminderError by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Nova tarefa", color = Ink, fontWeight = FontWeight.Bold) },
+        title = { Text(if (initialTask == null) "Nova tarefa" else "Editar tarefa", color = Ink, fontWeight = FontWeight.Bold) },
         text = {
             Column {
                 OutlinedTextField(
@@ -1215,7 +1235,7 @@ private fun AddTaskDialog(onDismiss: () -> Unit, onSave: (String, String, String
                 reminderError = !valid
                 if (title.isNotBlank() && valid) onSave(title.trim(), priority, recurrence, reminder)
             }, enabled = title.isNotBlank()) {
-                Text("Adicionar")
+                Text(if (initialTask == null) "Adicionar" else "Salvar alterações")
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
