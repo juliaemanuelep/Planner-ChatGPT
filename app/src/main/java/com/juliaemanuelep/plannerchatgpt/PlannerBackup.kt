@@ -30,6 +30,9 @@ object PlannerBackup {
         val checks = JSONArray()
         database.habitDao().allChecks().forEach { checks.put(JSONObject().put("habitId",it.habitId).put("date",it.date).put("completedAt",it.completedAt)) }
         root.put("checks",checks)
+        val finance = JSONArray()
+        database.financeDao().allEntries().forEach { finance.put(JSONObject().put("id",it.id).put("title",it.title).put("amountCents",it.amountCents).put("type",it.type).put("category",it.category).put("date",it.date).put("note",it.note)) }
+        root.put("finance", finance)
         return root.toString(2)
     }
 
@@ -53,7 +56,10 @@ object PlannerBackup {
         root.getJSONArray("habits").items { habits.add(PlannerHabit(it.getLong("id"),it.getString("title"),it.getString("frequency"),it.getString("area"),it.optString("customDays"))) }
         val checks = mutableListOf<PlannerHabitCheck>()
         root.getJSONArray("checks").items { checks.add(PlannerHabitCheck(it.getLong("habitId"),it.getString("date"),it.getLong("completedAt"))) }
+        val finance = mutableListOf<PlannerFinanceEntry>()
+        (root.optJSONArray("finance") ?: JSONArray()).items { finance.add(PlannerFinanceEntry(it.getLong("id"),it.getString("title"),it.getLong("amountCents"),it.getString("type"),it.getString("category"),it.getString("date"),it.optString("note"))) }
         database.withTransaction {
+            database.financeDao().clearEntries()
             database.habitDao().clearChecks()
             database.habitDao().clearHabits()
             database.goalDao().clearSteps()
@@ -68,6 +74,7 @@ object PlannerBackup {
             if (steps.isNotEmpty()) database.goalDao().insertSteps(steps)
             if (habits.isNotEmpty()) database.habitDao().insertHabits(habits)
             if (checks.isNotEmpty()) database.habitDao().insertChecks(checks)
+            if (finance.isNotEmpty()) database.financeDao().insertEntries(finance)
         }
     }
 }
