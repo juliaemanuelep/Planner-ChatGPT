@@ -13,7 +13,7 @@ object PlannerBackup {
         database.taskDao().allTasks().forEach { tasks.put(JSONObject().put("id",it.id).put("title",it.title).put("priority",it.priority).put("completed",it.completed).put("createdAt",it.createdAt).put("linkedGoalStepId",it.linkedGoalStepId ?: JSONObject.NULL).put("recurrence",it.recurrence).put("reminderAt",it.reminderAt ?: JSONObject.NULL).put("dueDate",it.dueDate)) }
         root.put("tasks",tasks)
         val events = JSONArray()
-        database.eventDao().allEvents().forEach { events.put(JSONObject().put("id",it.id).put("title",it.title).put("date",it.date).put("startTime",it.startTime).put("durationMinutes",it.durationMinutes)) }
+        database.eventDao().allEvents().forEach { events.put(JSONObject().put("id",it.id).put("title",it.title).put("date",it.date).put("startTime",it.startTime).put("durationMinutes",it.durationMinutes).put("reminderMinutes",it.reminderMinutes)) }
         root.put("events",events)
         val goals = JSONArray()
         database.goalDao().allGoals().forEach { goals.put(JSONObject().put("id",it.id).put("title",it.title).put("description",it.description).put("targetDate",it.targetDate).put("createdAt",it.createdAt)) }
@@ -57,7 +57,7 @@ object PlannerBackup {
         val tasks = mutableListOf<PlannerTask>()
         root.getJSONArray("tasks").items { tasks.add(PlannerTask(it.getLong("id"),it.getString("title"),it.getString("priority"),it.getBoolean("completed"),it.getLong("createdAt"),it.nullableLong("linkedGoalStepId"),it.optString("recurrence","Não se repete"),it.nullableLong("reminderAt"),it.optString("dueDate",""))) }
         val events = mutableListOf<PlannerEvent>()
-        root.getJSONArray("events").items { events.add(PlannerEvent(it.getLong("id"),it.getString("title"),it.getString("date"),it.getString("startTime"),it.getInt("durationMinutes"))) }
+        root.getJSONArray("events").items { events.add(PlannerEvent(it.getLong("id"),it.getString("title"),it.getString("date"),it.getString("startTime"),it.getInt("durationMinutes"),it.optInt("reminderMinutes",0))) }
         val goals = mutableListOf<PlannerGoal>()
         root.getJSONArray("goals").items { goals.add(PlannerGoal(it.getLong("id"),it.getString("title"),it.optString("description"),it.optString("targetDate"),it.getLong("createdAt"))) }
         val subs = mutableListOf<PlannerGoalSubarea>()
