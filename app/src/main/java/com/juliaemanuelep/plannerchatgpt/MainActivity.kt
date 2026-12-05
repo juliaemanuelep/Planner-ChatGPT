@@ -148,7 +148,7 @@ private fun PlannerApp() {
             context.applicationContext,
             PlannerDatabase::class.java,
             "meu-planner.db"
-        ).addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5, PlannerDatabase.MIGRATION_5_6, PlannerDatabase.MIGRATION_6_7, PlannerDatabase.MIGRATION_7_8, PlannerDatabase.MIGRATION_8_9, PlannerDatabase.MIGRATION_9_10, PlannerDatabase.MIGRATION_10_11).build().taskDao()
+        ).addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5, PlannerDatabase.MIGRATION_5_6, PlannerDatabase.MIGRATION_6_7, PlannerDatabase.MIGRATION_7_8, PlannerDatabase.MIGRATION_8_9, PlannerDatabase.MIGRATION_9_10, PlannerDatabase.MIGRATION_10_11, PlannerDatabase.MIGRATION_11_12).build().taskDao()
     }
     val tasks by dao.observeAll().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
@@ -203,7 +203,7 @@ private fun PlannerApp() {
                                 }
                                 task.linkedGoalStepId?.let { stepId ->
                                     val goalDao = Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
-                                        .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5, PlannerDatabase.MIGRATION_5_6, PlannerDatabase.MIGRATION_6_7, PlannerDatabase.MIGRATION_7_8, PlannerDatabase.MIGRATION_8_9, PlannerDatabase.MIGRATION_9_10, PlannerDatabase.MIGRATION_10_11).build().goalDao()
+                                        .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5, PlannerDatabase.MIGRATION_5_6, PlannerDatabase.MIGRATION_6_7, PlannerDatabase.MIGRATION_7_8, PlannerDatabase.MIGRATION_8_9, PlannerDatabase.MIGRATION_9_10, PlannerDatabase.MIGRATION_10_11, PlannerDatabase.MIGRATION_11_12).build().goalDao()
                                     goalDao.getStep(stepId)?.let { step ->
                                         goalDao.updateStep(step.copy(completed = checked, completedAt = if (checked) System.currentTimeMillis() else null))
                                     }
@@ -247,15 +247,15 @@ private fun PlannerApp() {
         AddTaskDialog(
             initialTask = editingTask,
             onDismiss = { showAddTask = false; editingTask = null },
-            onSave = { title, priority, recurrence, reminderAt ->
+            onSave = { title, priority, recurrence, reminderAt, dueDate ->
                 scope.launch {
                     val current = editingTask
                     if (current == null) {
-                        val taskId = dao.insert(PlannerTask(title = title, priority = priority, recurrence = recurrence, reminderAt = reminderAt))
+                        val taskId = dao.insert(PlannerTask(title = title, priority = priority, recurrence = recurrence, reminderAt = reminderAt, dueDate = dueDate))
                         if (reminderAt != null) PlannerReminders.schedule(context, taskId, title, "Sua tarefa está programada para agora.", reminderAt)
                     } else {
                         PlannerReminders.cancel(context, current.id)
-                        dao.update(current.copy(title = title, priority = priority, recurrence = recurrence, reminderAt = reminderAt))
+                        dao.update(current.copy(title = title, priority = priority, recurrence = recurrence, reminderAt = reminderAt, dueDate = dueDate))
                         if (reminderAt != null && !current.completed) PlannerReminders.schedule(context, current.id, title, "Sua tarefa está programada para agora.", reminderAt)
                     }
                 }
@@ -491,7 +491,7 @@ private fun GoalsScreen() {
     val context = LocalContext.current
     val database = remember {
         Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
-            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5, PlannerDatabase.MIGRATION_5_6, PlannerDatabase.MIGRATION_6_7, PlannerDatabase.MIGRATION_7_8, PlannerDatabase.MIGRATION_8_9, PlannerDatabase.MIGRATION_9_10, PlannerDatabase.MIGRATION_10_11).build()
+            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5, PlannerDatabase.MIGRATION_5_6, PlannerDatabase.MIGRATION_6_7, PlannerDatabase.MIGRATION_7_8, PlannerDatabase.MIGRATION_8_9, PlannerDatabase.MIGRATION_9_10, PlannerDatabase.MIGRATION_10_11, PlannerDatabase.MIGRATION_11_12).build()
     }
     val dao = database.goalDao()
     val taskDao = database.taskDao()
@@ -1178,6 +1178,10 @@ private fun TaskItem(task: PlannerTask, onToggle: (PlannerTask, Boolean) -> Unit
                     color = if (task.priority == "Alta") Accent else Muted,
                     fontSize = 11.sp
                 )
+                if (task.dueDate.isNotBlank()) {
+                    val dueLabel = runCatching { LocalDate.parse(task.dueDate).format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) }.getOrDefault(task.dueDate)
+                    Text("Prazo: $dueLabel", color = if (!task.completed && task.dueDate < LocalDate.now().toString()) Color(0xFFB3261E) else Muted, fontSize = 10.sp)
+                }
                 if (task.reminderAt != null && !task.completed) {
                     val reminderLabel = java.time.Instant.ofEpochMilli(task.reminderAt)
                         .atZone(java.time.ZoneId.systemDefault())
@@ -1196,10 +1200,12 @@ private fun TaskItem(task: PlannerTask, onToggle: (PlannerTask, Boolean) -> Unit
 }
 
 @Composable
-private fun AddTaskDialog(initialTask: PlannerTask? = null, onDismiss: () -> Unit, onSave: (String, String, String, Long?) -> Unit) {
+private fun AddTaskDialog(initialTask: PlannerTask? = null, onDismiss: () -> Unit, onSave: (String, String, String, Long?, String) -> Unit) {
     var title by remember(initialTask?.id) { mutableStateOf(initialTask?.title ?: "") }
     var priority by remember(initialTask?.id) { mutableStateOf(initialTask?.priority ?: "Média") }
     var recurrence by remember(initialTask?.id) { mutableStateOf(initialTask?.recurrence ?: "Não se repete") }
+    var dueDate by remember(initialTask?.id) { mutableStateOf(initialTask?.dueDate ?: "") }
+    var dueDateError by remember { mutableStateOf(false) }
     var reminderDateTime by remember(initialTask?.id) {
         mutableStateOf(initialTask?.reminderAt?.let {
             java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
@@ -1236,6 +1242,8 @@ private fun AddTaskDialog(initialTask: PlannerTask? = null, onDismiss: () -> Uni
                 }
                 Spacer(Modifier.height(14.dp))
                 Spacer(Modifier.height(12.dp))
+                OutlinedTextField(value = dueDate, onValueChange = { dueDate = it; dueDateError = false }, label = { Text("Prazo (AAAA-MM-DD)") }, singleLine = true, placeholder = { Text("Opcional") })
+                if (dueDateError) Text("Informe uma data válida no formato AAAA-MM-DD.", color = Color.Red, fontSize = 11.sp)
                 OutlinedTextField(value = reminderDateTime, onValueChange = { reminderDateTime = it; reminderError = false }, label = { Text("Lembrete (AAAA-MM-DD HH:mm)") }, singleLine = true, placeholder = { Text("Opcional") })
                 if (reminderError) Text("Informe uma data e horário futuros no formato indicado.", color = Color.Red, fontSize = 11.sp)
                 Text("Repetição", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
@@ -1251,8 +1259,10 @@ private fun AddTaskDialog(initialTask: PlannerTask? = null, onDismiss: () -> Uni
             TextButton(onClick = {
                 val reminder = if (reminderDateTime.isBlank()) null else runCatching { LocalDateTime.parse(reminderDateTime.trim(), DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrNull()
                 val valid = reminderDateTime.isBlank() || (reminder != null && reminder > System.currentTimeMillis())
+                val validDueDate = dueDate.isBlank() || runCatching { LocalDate.parse(dueDate.trim()) }.isSuccess
                 reminderError = !valid
-                if (title.isNotBlank() && valid) onSave(title.trim(), priority, recurrence, reminder)
+                dueDateError = !validDueDate
+                if (title.isNotBlank() && valid && validDueDate) onSave(title.trim(), priority, recurrence, reminder, dueDate.trim())
             }, enabled = title.isNotBlank()) {
                 Text(if (initialTask == null) "Adicionar" else "Salvar alterações")
             }
