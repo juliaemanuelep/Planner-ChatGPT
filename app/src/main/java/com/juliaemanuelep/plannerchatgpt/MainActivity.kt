@@ -1,6 +1,6 @@
 package com.juliaemanuelep.plannerchatgpt
 
-import android.os.Bundle
+import android.os.Bundle\nimport android.Manifest\nimport android.content.pm.PackageManager\nimport android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -10,7 +10,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.room.Room
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect\nimport androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
@@ -140,11 +140,11 @@ private fun PlannerApp() {
             context.applicationContext,
             PlannerDatabase::class.java,
             "meu-planner.db"
-        ).addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5).build().taskDao()
+        ).addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5, PlannerDatabase.MIGRATION_5_6).build().taskDao()
     }
     val tasks by dao.observeAll().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
-    var showAddTask by remember { mutableStateOf(false) }
+    var showAddTask by remember { mutableStateOf(false) }\n    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }\n    LaunchedEffect(Unit) {\n        if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {\n            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)\n        }\n    }
 
     Surface(modifier = Modifier.fillMaxSize(), color = Canvas) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -399,7 +399,7 @@ private fun CalendarScreen() {
 }
 
 @Composable
-private fun AddEventDialog(date: String, onDismiss: () -> Unit, onSave: (String, String, Int) -> Unit) {
+private fun AddEventDialog(date: String, onDismiss: () -> Unit, onSave: (String, String, Int, Int) -> Unit) {
     var title by remember { mutableStateOf("") }
     var time by remember { mutableStateOf("09:00") }
     var duration by remember { mutableStateOf("60") }
@@ -419,7 +419,7 @@ private fun AddEventDialog(date: String, onDismiss: () -> Unit, onSave: (String,
             TextButton(onClick = {
                 val minutes = duration.toIntOrNull()
                 val validTime = runCatching { java.time.LocalTime.parse(time) }.isSuccess
-                if (title.isNotBlank() && minutes != null && minutes > 0 && validTime) onSave(title.trim(), time, minutes)
+                if (title.isNotBlank() && minutes != null && minutes > 0 && validTime) onSave(title.trim(), time, minutes, reminder)
             }) { Text("Salvar") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
@@ -1128,7 +1128,7 @@ private fun TaskItem(task: PlannerTask, onToggle: (PlannerTask, Boolean) -> Unit
 }
 
 @Composable
-private fun AddTaskDialog(onDismiss: () -> Unit, onSave: (String, String, String) -> Unit) {
+private fun AddTaskDialog(onDismiss: () -> Unit, onSave: (String, String, String, Long?) -> Unit) {
     var title by remember { mutableStateOf("") }
     var priority by remember { mutableStateOf("Média") }
     var recurrence by remember { mutableStateOf("Não se repete") }
@@ -1171,7 +1171,7 @@ private fun AddTaskDialog(onDismiss: () -> Unit, onSave: (String, String, String
             }
         },
         confirmButton = {
-            TextButton(onClick = { if (title.isNotBlank()) onSave(title.trim(), priority, recurrence) }, enabled = title.isNotBlank()) {
+            TextButton(onClick = {\n                val reminderAt = if (reminderDate.isBlank() && reminderTime.isBlank()) null else runCatching {\n                    val date = java.time.LocalDate.parse(reminderDate, DateTimeFormatter.ofPattern("dd/MM/yyyy"))\n                    val time = java.time.LocalTime.parse(reminderTime)\n                    java.time.LocalDateTime.of(date, time).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()\n                }.getOrNull()\n                if (title.isNotBlank() && ((reminderDate.isBlank() && reminderTime.isBlank()) || reminderAt != null)) onSave(title.trim(), priority, recurrence, reminderAt)\n            }, enabled = title.isNotBlank()) {
                 Text("Adicionar")
             }
         },
