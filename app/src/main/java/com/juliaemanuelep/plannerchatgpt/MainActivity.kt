@@ -25,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -100,7 +101,8 @@ private fun PlannerApp() {
         PlannerTab("Tarefas", Icons.Rounded.CheckCircle),
         PlannerTab("Agenda", Icons.Rounded.CalendarMonth),
         PlannerTab("Metas", Icons.Rounded.Flag),
-        PlannerTab("Hábitos", Icons.Rounded.Repeat)
+        PlannerTab("Hábitos", Icons.Rounded.Repeat),
+        PlannerTab("Relatórios", Icons.Rounded.BarChart)
     )
     var selectedTab by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
@@ -169,6 +171,7 @@ private fun PlannerApp() {
                     2 -> CalendarScreen()
                     3 -> GoalsScreen()
                     4 -> HabitsScreen()
+                    5 -> ReportsScreen()
                     else -> {
                         Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                             InfoCard(
@@ -398,7 +401,7 @@ private fun GoalsScreen() {
     val context = LocalContext.current
     val database = remember {
         Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
-            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3).build()
+            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4).build()
     }
     val dao = database.goalDao()
     val taskDao = database.taskDao()
@@ -745,6 +748,124 @@ private fun AddHabitDialog(onDismiss: () -> Unit, onSave: (String, String, Strin
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
         containerColor = Color.White
     )
+}
+
+
+@Composable
+private fun ReportsScreen() {
+    val context = LocalContext.current
+    val database = remember {
+        Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
+            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4)
+            .build()
+    }
+    val taskDao = database.taskDao()
+    val goalDao = database.goalDao()
+    val habitDao = database.habitDao()
+    val eventDao = database.eventDao()
+    val tasks by taskDao.observeAll().collectAsState(initial = emptyList())
+    val goals by goalDao.observeGoals().collectAsState(initial = emptyList())
+    val steps by goalDao.observeAllSteps().collectAsState(initial = emptyList())
+    val habits by habitDao.observeHabits().collectAsState(initial = emptyList())
+    val today = LocalDate.now()
+    val monthStart = today.withDayOfMonth(1)
+    val monthEnd = today.withDayOfMonth(today.lengthOfMonth())
+    val checks by habitDao.observeChecks(monthStart.toString(), monthEnd.toString()).collectAsState(initial = emptyList())
+    val events by eventDao.observeBetween(monthStart.toString(), monthEnd.toString()).collectAsState(initial = emptyList())
+
+    val completedTasks = tasks.count { it.completed }
+    val pendingTasks = tasks.size - completedTasks
+    val taskRate = if (tasks.isEmpty()) 0 else completedTasks * 100 / tasks.size
+    val completedSteps = steps.count { it.completed }
+    val goalRate = if (steps.isEmpty()) 0 else completedSteps * 100 / steps.size
+    val completedHabits = checks.size
+    val possibleHabitChecks = habits.size * today.dayOfMonth
+    val habitRate = if (possibleHabitChecks == 0) 0 else (completedHabits * 100 / possibleHabitChecks).coerceAtMost(100)
+    val highPriority = tasks.count { !it.completed && it.priority == "Alta" }
+    val mediumPriority = tasks.count { !it.completed && it.priority == "Média" }
+    val lowPriority = tasks.count { !it.completed && it.priority == "Baixa" }
+
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Text("VISÃO DO MÊS", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+        Text(today.format(DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale("pt", "BR"))), color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
+            SummaryCard("Tarefas", completedTasks.toString(), "concluídas", Modifier.weight(1f))
+            SummaryCard("Pendentes", pendingTasks.toString(), "em aberto", Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(9.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
+            SummaryCard("Metas", goals.size.toString(), "cadastradas", Modifier.weight(1f))
+            SummaryCard("Hábitos", habits.size.toString(), "ativos", Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("PRODUTIVIDADE", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+        ReportProgressCard("Conclusão de tarefas", taskRate, "$completedTasks de ${tasks.size} tarefas concluídas")
+        Spacer(Modifier.height(8.dp))
+        ReportProgressCard("Etapas das metas", goalRate, "$completedSteps de ${steps.size} etapas concluídas")
+        Spacer(Modifier.height(8.dp))
+        ReportProgressCard("Constância dos hábitos", habitRate, "$completedHabits registros em ${today.dayOfMonth} dias do mês")
+        Spacer(Modifier.height(18.dp))
+        Text("TAREFAS POR PRIORIDADE", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(15.dp)) {
+                PriorityReportRow("Alta", highPriority, pendingTasks)
+                PriorityReportRow("Média", mediumPriority, pendingTasks)
+                PriorityReportRow("Baixa", lowPriority, pendingTasks)
+                if (pendingTasks == 0) Text("Nenhuma tarefa pendente no momento.", color = Muted, fontSize = 11.sp)
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("AGENDA E ROTINA", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
+            SummaryCard("Compromissos", events.size.toString(), "neste mês", Modifier.weight(1f))
+            SummaryCard("Registros", completedHabits.toString(), "de hábitos", Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("METAS", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+        if (goals.isEmpty()) {
+            InfoCard("Nenhuma meta cadastrada", "Crie metas e etapas para acompanhar sua evolução aqui.")
+        } else {
+            goals.forEach { goal ->
+                val goalSteps = steps.filter { it.goalId == goal.id }
+                val done = goalSteps.count { it.completed }
+                val percent = if (goalSteps.isEmpty()) 0 else done * 100 / goalSteps.size
+                ReportProgressCard(goal.title, percent, "$done de ${goalSteps.size} etapas")
+                Spacer(Modifier.height(7.dp))
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("Os indicadores são calculados com os dados salvos neste aparelho. A taxa de hábitos considera os dias transcorridos do mês e não substitui a frequência individual configurada.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+    }
+}
+
+@Composable
+private fun ReportProgressCard(title: String, percent: Int, detail: String) {
+    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text("$percent%", color = Accent, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(7.dp))
+            androidx.compose.material3.LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth(), color = Accent, trackColor = SoftAccent)
+            Spacer(Modifier.height(5.dp))
+            Text(detail, color = Muted, fontSize = 10.sp)
+        }
+    }
+}
+
+@Composable
+private fun PriorityReportRow(label: String, count: Int, total: Int) {
+    val fraction = if (total == 0) 0f else count.toFloat() / total
+    Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+        Row {
+            Text(label, color = Ink, fontSize = 12.sp, modifier = Modifier.weight(1f))
+            Text(count.toString(), color = Muted, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(4.dp))
+        androidx.compose.material3.LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth(), color = Accent, trackColor = SoftAccent)
+    }
 }
 
 @Composable
