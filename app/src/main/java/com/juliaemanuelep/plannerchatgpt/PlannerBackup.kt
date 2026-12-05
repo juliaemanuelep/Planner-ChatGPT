@@ -42,6 +42,9 @@ object PlannerBackup {
         val savingsGoals = JSONArray()
         database.savingsGoalDao().allGoals().forEach { savingsGoals.put(JSONObject().put("id",it.id).put("title",it.title).put("targetCents",it.targetCents).put("savedCents",it.savedCents).put("targetDate",it.targetDate)) }
         root.put("financeSavingsGoals", savingsGoals)
+        val savingsContributions = JSONArray()
+        database.savingsContributionDao().all().forEach { savingsContributions.put(JSONObject().put("id",it.id).put("goalId",it.goalId).put("amountCents",it.amountCents).put("date",it.date)) }
+        root.put("financeSavingsContributions", savingsContributions)
         return root.toString(2)
     }
 
@@ -73,11 +76,14 @@ object PlannerBackup {
         (root.optJSONArray("financeRecurring") ?: JSONArray()).items { recurring.add(PlannerRecurringBill(it.getLong("id"),it.getString("title"),it.getLong("amountCents"),it.getString("category"),it.getInt("dueDay"),it.optBoolean("active",true),it.optString("lastLaunchedMonth",""))) }
         val savingsGoals = mutableListOf<PlannerSavingsGoal>()
         (root.optJSONArray("financeSavingsGoals") ?: JSONArray()).items { savingsGoals.add(PlannerSavingsGoal(it.getLong("id"),it.getString("title"),it.getLong("targetCents"),it.optLong("savedCents",0),it.optString("targetDate",""))) }
+        val savingsContributions = mutableListOf<PlannerSavingsContribution>()
+        (root.optJSONArray("financeSavingsContributions") ?: JSONArray()).items { savingsContributions.add(PlannerSavingsContribution(it.getLong("id"),it.getLong("goalId"),it.getLong("amountCents"),it.optString("date"))) }
         database.withTransaction {
             database.financeDao().clearEntries()
             database.financeBudgetDao().clearBudgets()
             database.recurringBillDao().clearBills()
             database.savingsGoalDao().clearGoals()
+            database.savingsContributionDao().clear()
             database.habitDao().clearChecks()
             database.habitDao().clearHabits()
             database.goalDao().clearSteps()
@@ -96,6 +102,7 @@ object PlannerBackup {
             if (budgets.isNotEmpty()) database.financeBudgetDao().insertBudgets(budgets)
             if (recurring.isNotEmpty()) database.recurringBillDao().insertBills(recurring)
             if (savingsGoals.isNotEmpty()) database.savingsGoalDao().insertGoals(savingsGoals)
+            if (savingsContributions.isNotEmpty()) database.savingsContributionDao().insertAll(savingsContributions)
         }
     }
 }
