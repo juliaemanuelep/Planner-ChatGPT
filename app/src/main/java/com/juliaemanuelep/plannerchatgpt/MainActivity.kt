@@ -195,8 +195,9 @@ private fun PlannerApp() {
                         onToggle = { task, checked ->
                             scope.launch {
                                 dao.update(task.copy(completed = checked))
+                                if (checked) PlannerReminders.cancel(context, task.id)
                                 if (checked && task.recurrence != "Não se repete") {
-                                    dao.insert(task.copy(id = 0, completed = false, createdAt = System.currentTimeMillis()))
+                                    dao.insert(task.copy(id = 0, completed = false, createdAt = System.currentTimeMillis(), reminderAt = null))
                                 }
                                 task.linkedGoalStepId?.let { stepId ->
                                     val goalDao = Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
