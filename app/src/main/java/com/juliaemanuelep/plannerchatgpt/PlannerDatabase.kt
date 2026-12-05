@@ -67,6 +67,8 @@ interface PlannerGoalDao {
     fun observeSubareas(goalId: Long): Flow<List<PlannerGoalSubarea>>
     @Query("SELECT * FROM goal_steps WHERE goalId = :goalId ORDER BY id")
     fun observeSteps(goalId: Long): Flow<List<PlannerGoalStep>>
+    @Query("SELECT * FROM goal_steps ORDER BY id")
+    fun observeAllSteps(): Flow<List<PlannerGoalStep>>
     @Insert
     suspend fun insertGoal(goal: PlannerGoal): Long
     @Insert
