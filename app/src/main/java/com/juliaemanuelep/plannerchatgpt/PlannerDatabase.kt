@@ -75,6 +75,8 @@ interface PlannerGoalDao {
     suspend fun insertStep(step: PlannerGoalStep)
     @Update
     suspend fun updateStep(step: PlannerGoalStep)
+    @Query("SELECT * FROM goal_steps WHERE id = :stepId LIMIT 1")
+    suspend fun getStep(stepId: Long): PlannerGoalStep?
     @Query("DELETE FROM goals WHERE id = :goalId")
     suspend fun deleteGoal(goalId: Long)
     @Query("DELETE FROM goal_steps WHERE goalId = :goalId")
