@@ -1131,6 +1131,20 @@ private fun TasksScreen(
     onToggle: (PlannerTask, Boolean) -> Unit,
     onDelete: (Long) -> Unit
 ) {
+    var searchQuery by remember { mutableStateOf("") }
+    var statusFilter by remember { mutableStateOf("Todas") }
+    var priorityFilter by remember { mutableStateOf("Todas") }
+    val filteredTasks = tasks.filter { task ->
+        val matchesQuery = task.title.contains(searchQuery, ignoreCase = true)
+        val matchesStatus = when (statusFilter) {
+            "Pendentes" -> !task.completed
+            "Concluídas" -> task.completed
+            else -> true
+        }
+        val matchesPriority = priorityFilter == "Todas" || task.priority == priorityFilter
+        matchesQuery && matchesStatus && matchesPriority
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.weight(1f)) {
@@ -1146,8 +1160,35 @@ private fun TasksScreen(
                 Icon(Icons.Rounded.Add, contentDescription = "Adicionar tarefa")
             }
         }
-        Spacer(Modifier.height(18.dp))
-        if (tasks.isEmpty()) {
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Buscar tarefa") },
+            placeholder = { Text("Digite o nome da tarefa") }
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf("Todas", "Pendentes", "Concluídas").forEach { option ->
+                TextButton(onClick = { statusFilter = option }, modifier = Modifier.weight(1f)) {
+                    Text(option, color = if (statusFilter == option) Accent else Muted, fontSize = 11.sp,
+                        fontWeight = if (statusFilter == option) FontWeight.Bold else FontWeight.Normal)
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf("Todas", "Alta", "Média", "Baixa").forEach { option ->
+                TextButton(onClick = { priorityFilter = option }, modifier = Modifier.weight(1f)) {
+                    Text(if (option == "Todas") "Prioridade" else option,
+                        color = if (priorityFilter == option) Accent else Muted, fontSize = 11.sp,
+                        fontWeight = if (priorityFilter == option) FontWeight.Bold else FontWeight.Normal)
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        if (filteredTasks.isEmpty()) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color.White),
                 shape = RoundedCornerShape(20.dp),
@@ -1155,18 +1196,20 @@ private fun TasksScreen(
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxWidth().padding(28.dp)
+                    modifier = Modifier.fillMaxWidth().padding(24.dp)
                 ) {
                     Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Accent)
                     Spacer(Modifier.height(10.dp))
-                    Text("Tudo começa com uma tarefa", color = Ink, fontWeight = FontWeight.SemiBold)
+                    Text(if (tasks.isEmpty()) "Tudo começa com uma tarefa" else "Nenhuma tarefa encontrada",
+                        color = Ink, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(5.dp))
-                    Text("Toque no botão + para adicionar sua primeira atividade.", color = Muted, fontSize = 12.sp)
+                    Text(if (tasks.isEmpty()) "Toque no botão + para adicionar sua primeira atividade."
+                        else "Tente alterar a busca ou os filtros.", color = Muted, fontSize = 12.sp)
                 }
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(tasks, key = { it.id }) { task ->
+                items(filteredTasks, key = { it.id }) { task ->
                     TaskItem(task, onToggle, onDelete, onEdit)
                 }
             }
