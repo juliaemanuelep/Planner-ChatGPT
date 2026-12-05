@@ -12,6 +12,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.ui.platform.LocalContext
 import androidx.room.Room
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeFormatter
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
@@ -150,6 +152,10 @@ private fun PlannerApp() {
     val tasks by dao.observeAll().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var showAddTask by remember { mutableStateOf(false) }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+        androidx.compose.runtime.LaunchedEffect(Unit) { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+    }
 
     Surface(modifier = Modifier.fillMaxSize(), color = Canvas) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -202,7 +208,7 @@ private fun PlannerApp() {
                             }
                         },
                         onDelete = { id ->
-                            scope.launch { dao.delete(id) }
+                            scope.launch { dao.delete(id); PlannerReminders.cancel(context, id) }
                         }
                     )
                     2 -> CalendarScreen()
@@ -237,8 +243,11 @@ private fun PlannerApp() {
     if (showAddTask) {
         AddTaskDialog(
             onDismiss = { showAddTask = false },
-            onSave = { title, priority, recurrence ->
-                scope.launch { dao.insert(PlannerTask(title = title, priority = priority, recurrence = recurrence)) }
+            onSave = { title, priority, recurrence, reminderAt ->
+                scope.launch {
+                    val taskId = dao.insert(PlannerTask(title = title, priority = priority, recurrence = recurrence, reminderAt = reminderAt))
+                    if (reminderAt != null) PlannerReminders.schedule(context, taskId, title, "Sua tarefa está programada para agora.", reminderAt)
+                }
                 showAddTask = false
             }
         )
@@ -1134,10 +1143,12 @@ private fun TaskItem(task: PlannerTask, onToggle: (PlannerTask, Boolean) -> Unit
 }
 
 @Composable
-private fun AddTaskDialog(onDismiss: () -> Unit, onSave: (String, String, String) -> Unit) {
+private fun AddTaskDialog(onDismiss: () -> Unit, onSave: (String, String, String, Long?) -> Unit) {
     var title by remember { mutableStateOf("") }
     var priority by remember { mutableStateOf("Média") }
     var recurrence by remember { mutableStateOf("Não se repete") }
+    var reminderDateTime by remember { mutableStateOf("") }
+    var reminderError by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Nova tarefa", color = Ink, fontWeight = FontWeight.Bold) },
@@ -1167,6 +1178,9 @@ private fun AddTaskDialog(onDismiss: () -> Unit, onSave: (String, String, String
                     }
                 }
                 Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(value = reminderDateTime, onValueChange = { reminderDateTime = it; reminderError = false }, label = { Text("Lembrete (AAAA-MM-DD HH:mm)") }, singleLine = true, placeholder = { Text("Opcional") })
+                if (reminderError) Text("Informe uma data e horário futuros no formato indicado.", color = Color.Red, fontSize = 11.sp)
                 Text("Repetição", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 listOf("Não se repete", "Diariamente", "Dias úteis", "Semanalmente", "Mensalmente").forEach { option ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1177,7 +1191,12 @@ private fun AddTaskDialog(onDismiss: () -> Unit, onSave: (String, String, String
             }
         },
         confirmButton = {
-            TextButton(onClick = { if (title.isNotBlank()) onSave(title.trim(), priority, recurrence) }, enabled = title.isNotBlank()) {
+            TextButton(onClick = {
+                val reminder = if (reminderDateTime.isBlank()) null else runCatching { LocalDateTime.parse(reminderDateTime.trim(), DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrNull()
+                val valid = reminderDateTime.isBlank() || (reminder != null && reminder > System.currentTimeMillis())
+                reminderError = !valid
+                if (title.isNotBlank() && valid) onSave(title.trim(), priority, recurrence, reminder)
+            }, enabled = title.isNotBlank()) {
                 Text("Adicionar")
             }
         },
