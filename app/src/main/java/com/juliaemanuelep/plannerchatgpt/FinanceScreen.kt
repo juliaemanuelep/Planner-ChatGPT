@@ -31,11 +31,14 @@ fun FinanceScreen() {
     }
     val dao = db.financeDao()
     val budgetDao = db.financeBudgetDao()
+    val recurringDao = db.recurringBillDao()
+    val recurringBills by recurringDao.observeBills().collectAsState(initial = emptyList())
     val budgets by budgetDao.observeBudgets().collectAsState(initial = emptyList())
     val entries by dao.observeEntries().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var showDialog by remember { mutableStateOf(false) }
     var showBudgetDialog by remember { mutableStateOf(false) }
+    var showRecurringDialog by remember { mutableStateOf(false) }
     val month = YearMonth.now()
     val monthEntries = entries.filter { it.date.startsWith(month.toString()) }
     val income = monthEntries.filter { it.type == "Receita" }.sumOf { it.amountCents }
@@ -64,6 +67,42 @@ fun FinanceScreen() {
             }
         }
         Spacer(Modifier.height(16.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text("Contas fixas", color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
+            TextButton(onClick = { showRecurringDialog = true }) { Text("Adicionar", color = Accent) }
+        }
+        if (recurringBills.isEmpty()) {
+            FinanceInfoCard("Nenhuma conta cadastrada", "Cadastre aluguel, internet, água, energia e outras despesas que se repetem.")
+        } else {
+            recurringBills.forEach { bill ->
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(bill.title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                Text("${bill.category} • vence dia ${bill.dueDay}", color = Muted, fontSize = 10.sp)
+                            }
+                            Text(money.format(bill.amountCents / 100.0), color = Ink, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
+                        Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                            TextButton(onClick = {
+                                scope.launch {
+                                    val day = bill.dueDay.coerceAtMost(month.lengthOfMonth())
+                                    val dueDate = month.atDay(day).toString()
+                                    dao.insert(PlannerFinanceEntry(title = bill.title, amountCents = bill.amountCents, type = "Despesa", category = bill.category, date = dueDate, note = "Conta recorrente"))
+                                    recurringDao.update(bill.copy(lastLaunchedMonth = month.toString()))
+                                }
+                            }, enabled = bill.lastLaunchedMonth != month.toString()) {
+                                Text(if (bill.lastLaunchedMonth == month.toString()) "Lançada neste mês" else "Lançar despesa", color = Accent, fontSize = 11.sp)
+                            }
+                            TextButton(onClick = { scope.launch { recurringDao.delete(bill.id) } }) { Text("Excluir", color = Muted, fontSize = 11.sp) }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(7.dp))
+            }
+        }
+        Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text("Orçamento por categoria", color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
             TextButton(onClick = { showBudgetDialog = true }) { Text("Definir limite", color = Accent) }
@@ -118,6 +157,13 @@ fun FinanceScreen() {
             }
         }
     }
+    if (showRecurringDialog) FinanceRecurringDialog(
+        onDismiss = { showRecurringDialog = false },
+        onSave = { title, amount, category, dueDay ->
+            scope.launch { recurringDao.insert(PlannerRecurringBill(title = title, amountCents = amount, category = category, dueDay = dueDay)) }
+            showRecurringDialog = false
+        }
+    )
     if (showBudgetDialog) FinanceBudgetDialog(
         onDismiss = { showBudgetDialog = false },
         onSave = { category, amount ->
@@ -214,6 +260,45 @@ private fun FinanceBudgetDialog(onDismiss: () -> Unit, onSave: (String, Long) ->
                 val cents = amount.replace(",", ".").toBigDecimalOrNull()?.movePointRight(2)?.toLong()
                 if (cents != null && cents > 0) onSave(category, cents)
             }) { Text("Salvar limite") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
+        containerColor = Color.White
+    )
+}
+
+@Composable
+private fun FinanceRecurringDialog(onDismiss: () -> Unit, onSave: (String, Long, String, Int) -> Unit) {
+    val categories = listOf("Moradia", "Contas", "Transporte", "Saúde", "Educação", "Outros")
+    var title by remember { mutableStateOf("") }
+    var amount by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("Contas") }
+    var dueDay by remember { mutableStateOf("10") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Nova conta fixa", color = Ink, fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Nome da conta") }, singleLine = true)
+                OutlinedTextField(value = amount, onValueChange = { amount = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, label = { Text("Valor (R$)") }, singleLine = true)
+                Text("Categoria", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                categories.chunked(3).forEach { group ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        group.forEach { option ->
+                            TextButton(onClick = { category = option }) {
+                                Text(if (category == option) "✓ " + option else option, color = if (category == option) Accent else Muted, fontSize = 9.sp)
+                            }
+                        }
+                    }
+                }
+                OutlinedTextField(value = dueDay, onValueChange = { dueDay = it.filter(Char::isDigit).take(2) }, label = { Text("Dia do vencimento (1 a 31)") }, singleLine = true)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val cents = amount.replace(",", ".").toBigDecimalOrNull()?.movePointRight(2)?.toLong()
+                val day = dueDay.toIntOrNull()
+                if (title.isNotBlank() && cents != null && cents > 0 && day != null && day in 1..31) onSave(title.trim(), cents, category, day)
+            }) { Text("Salvar conta") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
         containerColor = Color.White
