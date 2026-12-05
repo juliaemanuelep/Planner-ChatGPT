@@ -125,6 +125,8 @@ interface PlannerEventDao {
     @Query("DELETE FROM calendar_events") suspend fun clearEvents()
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(event: PlannerEvent): Long
+    @Update
+    suspend fun update(event: PlannerEvent)
     @Query("DELETE FROM calendar_events WHERE id = :eventId")
     suspend fun delete(eventId: Long)
 }
