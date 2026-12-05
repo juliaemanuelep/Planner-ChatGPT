@@ -20,7 +20,8 @@ data class PlannerTask(
     val priority: String,
     val completed: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
-    val linkedGoalStepId: Long? = null
+    val linkedGoalStepId: Long? = null,
+    val recurrence: String = "Não se repete"
 )
 
 @Entity(tableName = "calendar_events")
@@ -150,7 +151,7 @@ interface PlannerHabitDao {
     suspend fun deleteChecks(habitId: Long)
 }
 
-@Database(entities = [PlannerTask::class, PlannerEvent::class, PlannerGoal::class, PlannerGoalSubarea::class, PlannerGoalStep::class, PlannerHabit::class, PlannerHabitCheck::class], version = 4, exportSchema = false)
+@Database(entities = [PlannerTask::class, PlannerEvent::class, PlannerGoal::class, PlannerGoalSubarea::class, PlannerGoalStep::class, PlannerHabit::class, PlannerHabitCheck::class], version = 5, exportSchema = false)
 abstract class PlannerDatabase : RoomDatabase() {
     abstract fun taskDao(): PlannerTaskDao
     abstract fun eventDao(): PlannerEventDao
@@ -158,6 +159,11 @@ abstract class PlannerDatabase : RoomDatabase() {
     abstract fun habitDao(): PlannerHabitDao
 
     companion object {
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tasks ADD COLUMN recurrence TEXT NOT NULL DEFAULT 'Não se repete'")
+            }
+        }
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS habits (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, title TEXT NOT NULL, frequency TEXT NOT NULL, area TEXT NOT NULL, customDays TEXT NOT NULL)")
