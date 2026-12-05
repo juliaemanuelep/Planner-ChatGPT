@@ -47,6 +47,7 @@ fun FinanceScreen() {
     var showRecurringDialog by remember { mutableStateOf(false) }
     var editingBill by remember { mutableStateOf<PlannerRecurringBill?>(null) }
     var showSavingsDialog by remember { mutableStateOf(false) }
+    var editingSavingsGoal by remember { mutableStateOf<PlannerSavingsGoal?>(null) }
     var contributionGoal by remember { mutableStateOf<PlannerSavingsGoal?>(null) }
     var selectedMonth by remember { mutableStateOf(YearMonth.now()) }
     var searchText by remember { mutableStateOf("") }
@@ -161,7 +162,7 @@ fun FinanceScreen() {
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text("Metas de economia", color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
-            TextButton(onClick = { showSavingsDialog = true }) { Text("Nova meta", color = Accent) }
+            TextButton(onClick = { editingSavingsGoal = null; showSavingsDialog = true }) { Text("Nova meta", color = Accent) }
         }
         if (savingsGoals.isEmpty()) {
             FinanceInfoCard("Planeje uma conquista", "Crie uma meta, defina quanto deseja guardar e acompanhe seu progresso.")
@@ -193,6 +194,7 @@ fun FinanceScreen() {
                         }
                         Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                             TextButton(onClick = { contributionGoal = goal }) { Text("Adicionar valor", color = Accent, fontSize = 11.sp) }
+                            TextButton(onClick = { editingSavingsGoal = goal; showSavingsDialog = true }) { Text("Editar", color = Accent, fontSize = 11.sp) }
                             TextButton(onClick = { scope.launch { savingsDao.delete(goal.id) } }) { Text("Excluir", color = Muted, fontSize = 11.sp) }
                         }
                     }
@@ -280,10 +282,12 @@ fun FinanceScreen() {
         }
     }
     if (showSavingsDialog) FinanceSavingsGoalDialog(
-        onDismiss = { showSavingsDialog = false },
-        onSave = { title, target, date ->
-            scope.launch { savingsDao.insert(PlannerSavingsGoal(title = title, targetCents = target, targetDate = date)) }
+        initialGoal = editingSavingsGoal,
+        onDismiss = { showSavingsDialog = false; editingSavingsGoal = null },
+        onSave = { goal ->
+            scope.launch { if (goal.id == 0L) savingsDao.insert(goal) else savingsDao.update(goal) }
             showSavingsDialog = false
+            editingSavingsGoal = null
         }
     )
     contributionGoal?.let { goal ->
@@ -458,13 +462,13 @@ private fun FinanceRecurringDialog(initialBill: PlannerRecurringBill? = null, on
 }
 
 @Composable
-private fun FinanceSavingsGoalDialog(onDismiss: () -> Unit, onSave: (String, Long, String) -> Unit) {
-    var title by remember { mutableStateOf("") }
-    var target by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf("") }
+private fun FinanceSavingsGoalDialog(initialGoal: PlannerSavingsGoal?, onDismiss: () -> Unit, onSave: (PlannerSavingsGoal) -> Unit) {
+    var title by remember(initialGoal?.id) { mutableStateOf(initialGoal?.title ?: "") }
+    var target by remember(initialGoal?.id) { mutableStateOf(if (initialGoal == null) "" else (initialGoal.targetCents / 100.0).toString()) }
+    var date by remember(initialGoal?.id) { mutableStateOf(initialGoal?.targetDate ?: "") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Nova meta de economia", color = Ink, fontWeight = FontWeight.Bold) },
+        title = { Text(if (initialGoal == null) "Nova meta de economia" else "Editar meta de economia", color = Ink, fontWeight = FontWeight.Bold) },
         text = {
             Column {
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("O que deseja conquistar?") }, singleLine = true)
@@ -476,8 +480,10 @@ private fun FinanceSavingsGoalDialog(onDismiss: () -> Unit, onSave: (String, Lon
             TextButton(onClick = {
                 val cents = target.replace(",", ".").toBigDecimalOrNull()?.movePointRight(2)?.toLong()
                 val validDate = date.isBlank() || runCatching { LocalDate.parse(date) }.isSuccess
-                if (title.isNotBlank() && cents != null && cents > 0 && validDate) onSave(title.trim(), cents, date)
-            }) { Text("Criar meta") }
+                if (title.isNotBlank() && cents != null && cents > 0 && cents >= (initialGoal?.savedCents ?: 0L) && validDate) {
+                    onSave(PlannerSavingsGoal(id = initialGoal?.id ?: 0L, title = title.trim(), targetCents = cents, savedCents = initialGoal?.savedCents ?: 0L, targetDate = date))
+                }
+            }) { Text(if (initialGoal == null) "Criar meta" else "Salvar alterações") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
         containerColor = Color.White
