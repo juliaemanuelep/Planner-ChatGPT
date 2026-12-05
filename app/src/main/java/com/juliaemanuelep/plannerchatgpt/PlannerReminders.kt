@@ -38,6 +38,26 @@ object PlannerReminders {
         }
     }
 
+    suspend fun rescheduleAll(context: Context, database: PlannerDatabase) {
+        val tasks = database.taskDao().allTasks()
+        val events = database.eventDao().allEvents()
+        tasks.forEach { cancel(context, it.id) }
+        events.forEach { cancel(context, 1_000_000L + it.id) }
+        tasks.filter { !it.completed && it.reminderAt != null }.forEach { task ->
+            schedule(context, task.id, task.title, "Lembrete de tarefa", task.reminderAt!!)
+        }
+        events.filter { it.reminderMinutes > 0 }.forEach { event ->
+            val eventAt = java.time.LocalDateTime.of(
+                LocalDate.parse(event.date), LocalTime.parse(event.startTime)
+            ).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            schedule(
+                context, 1_000_000L + event.id, event.title,
+                "Seu compromisso começa em ${event.reminderMinutes} minutos.",
+                eventAt - event.reminderMinutes * 60_000L
+            )
+        }
+    }
+
     fun cancel(context: Context, id: Long) {
         val intent = Intent(context, PlannerReminderReceiver::class.java)
         val pending = PendingIntent.getBroadcast(
@@ -70,7 +90,8 @@ class PlannerReminderReceiver : BroadcastReceiver() {
                             PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5,
                             PlannerDatabase.MIGRATION_5_6, PlannerDatabase.MIGRATION_6_7,
                             PlannerDatabase.MIGRATION_7_8, PlannerDatabase.MIGRATION_8_9,
-                            PlannerDatabase.MIGRATION_9_10, PlannerDatabase.MIGRATION_10_11
+                            PlannerDatabase.MIGRATION_9_10, PlannerDatabase.MIGRATION_10_11,
+                            PlannerDatabase.MIGRATION_11_12
                         ).build()
                     db.taskDao().allTasks().filter { !it.completed && it.reminderAt != null }.forEach { task ->
                         PlannerReminders.schedule(context, task.id, task.title, "Lembrete de tarefa", task.reminderAt!!)
