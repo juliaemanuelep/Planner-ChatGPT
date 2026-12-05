@@ -39,7 +39,8 @@ fun FinanceScreen() {
     var showDialog by remember { mutableStateOf(false) }
     var showBudgetDialog by remember { mutableStateOf(false) }
     var showRecurringDialog by remember { mutableStateOf(false) }
-    val month = YearMonth.now()
+    var selectedMonth by remember { mutableStateOf(YearMonth.now()) }
+    val month = selectedMonth
     val monthEntries = entries.filter { it.date.startsWith(month.toString()) }
     val income = monthEntries.filter { it.type == "Receita" }.sumOf { it.amountCents }
     val expenses = monthEntries.filter { it.type == "Despesa" }.sumOf { it.amountCents }
@@ -63,6 +64,31 @@ fun FinanceScreen() {
                         Text("Despesas", color = Muted, fontSize = 11.sp)
                         Text(money.format(expenses / 100.0), color = Color(0xFFC14B62), fontWeight = FontWeight.SemiBold)
                     }
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = { selectedMonth = selectedMonth.minusMonths(1) }) { Text("‹", color = Accent, fontSize = 23.sp) }
+                Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale("pt", "BR"))).replaceFirstChar { it.uppercase() }, color = Ink, fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = { if (selectedMonth.isBefore(YearMonth.now())) selectedMonth = selectedMonth.plusMonths(1) }, enabled = selectedMonth.isBefore(YearMonth.now())) { Text("›", color = Accent, fontSize = 23.sp) }
+            }
+        }
+        val categoryTotals = monthEntries.filter { it.type == "Despesa" }.groupBy { it.category }.mapValues { entry -> entry.value.sumOf { it.amountCents } }.toList().sortedByDescending { it.second }
+        if (categoryTotals.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            Text("Despesas por categoria", color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Spacer(Modifier.height(7.dp))
+            categoryTotals.forEach { (category, total) ->
+                val ratio = if (expenses > 0) total.toFloat() / expenses.toFloat() else 0f
+                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(category, color = Ink, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                        Text(money.format(total / 100.0), color = Muted, fontSize = 10.sp)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    LinearProgressIndicator(progress = { ratio }, modifier = Modifier.fillMaxWidth(), color = Accent, trackColor = SoftAccent)
                 }
             }
         }
