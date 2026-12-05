@@ -978,7 +978,7 @@ private fun ReportsScreen() {
                     runCatching {
                         val json = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: error("Não foi possível ler o arquivo.")
                         PlannerBackup.restore(database, json)
-                    }.onSuccess { Toast.makeText(context, "Backup restaurado com sucesso.", Toast.LENGTH_LONG).show() }
+                    }.onSuccess {\n                        scope.launch { PlannerReminders.rescheduleAll(context, database) }\n                        Toast.makeText(context, "Backup restaurado com sucesso.", Toast.LENGTH_LONG).show()\n                    }
                      .onFailure { Toast.makeText(context, "Falha ao restaurar: " + it.message, Toast.LENGTH_LONG).show() }
                 }
             }) { Text("Restaurar dados") } },
