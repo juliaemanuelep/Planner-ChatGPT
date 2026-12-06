@@ -223,8 +223,10 @@ fun FinanceScreen() {
                                     TextButton(onClick = { editingContribution = goal to item }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) { Text("Editar", color = Accent, fontSize = 9.sp) }
                                     TextButton(onClick = {
                                         scope.launch {
-                                            contributionDao.delete(item.id)
-                                            savingsDao.update(goal.copy(savedCents = (goal.savedCents - item.amountCents).coerceAtLeast(0L)))
+                                            db.withTransaction {
+                                                contributionDao.delete(item.id)
+                                                savingsDao.update(goal.copy(savedCents = (goal.savedCents - item.amountCents).coerceAtLeast(0L)))
+                                            }
                                         }
                                     }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) { Text("Excluir", color = Muted, fontSize = 9.sp) }
                                 }
@@ -355,8 +357,10 @@ fun FinanceScreen() {
                 scope.launch {
                     val newTotal = (goal.savedCents - item.amountCents + amount).coerceAtLeast(0L)
                     if (newTotal <= goal.targetCents) {
-                        contributionDao.update(item.copy(amountCents = amount, date = date))
-                        savingsDao.update(goal.copy(savedCents = newTotal))
+                        db.withTransaction {
+                            contributionDao.update(item.copy(amountCents = amount, date = date))
+                            savingsDao.update(goal.copy(savedCents = newTotal))
+                        }
                     }
                 }
                 editingContribution = null
@@ -380,8 +384,10 @@ fun FinanceScreen() {
                 scope.launch {
                     val accepted = amount.coerceAtMost((goal.targetCents - goal.savedCents).coerceAtLeast(0))
                     if (accepted > 0) {
-                        contributionDao.insert(PlannerSavingsContribution(goalId = goal.id, amountCents = accepted))
-                        savingsDao.update(goal.copy(savedCents = goal.savedCents + accepted))
+                        db.withTransaction {
+                            contributionDao.insert(PlannerSavingsContribution(goalId = goal.id, amountCents = accepted))
+                            savingsDao.update(goal.copy(savedCents = goal.savedCents + accepted))
+                        }
                     }
                 }
                 contributionGoal = null
