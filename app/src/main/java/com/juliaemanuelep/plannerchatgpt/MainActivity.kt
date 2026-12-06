@@ -22,6 +22,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,6 +47,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -161,6 +166,7 @@ private fun PlannerApp() {
         PlannerTab("Bem-estar", Icons.Rounded.Favorite)
     )
     var selectedTab by remember { mutableIntStateOf(0) }
+    var showAssistant by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val dao = remember {
         Room.databaseBuilder(
@@ -177,8 +183,8 @@ private fun PlannerApp() {
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
-    Surface(modifier = Modifier.fillMaxSize(), color = Canvas) {
-        Column(modifier = Modifier.fillMaxSize()) {
+    Surface(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), color = Canvas) {
+        Column(modifier = Modifier.fillMaxSize().imePadding()) {
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -193,7 +199,7 @@ private fun PlannerApp() {
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = if (selectedTab == 0) "Seu dia,\nmais organizado." else tabs[selectedTab].label,
+                    text = if (showAssistant) "Assistente\ninteligente." else if (selectedTab == 0) "Seu dia,\nmais organizado." else if (selectedTab == 8) "Mais opções" else tabs[selectedTab].label,
                     fontSize = 30.sp,
                     lineHeight = 36.sp,
                     fontWeight = FontWeight.Bold,
@@ -207,8 +213,10 @@ private fun PlannerApp() {
                 )
                 Spacer(Modifier.height(24.dp))
 
-                when (selectedTab) {
-                    0 -> HomeScreen(tasks)
+                if (showAssistant) {
+                    AssistantScreen(onBack = { showAssistant = false })
+                } else when (selectedTab) {
+                    0 -> HomeScreen(tasks, onAssistantClick = { showAssistant = true })
                     1 -> TasksScreen(
                         tasks = tasks,
                         onAddClick = { editingTask = null; showAddTask = true },
@@ -218,7 +226,21 @@ private fun PlannerApp() {
                                 dao.update(task.copy(completed = checked))
                                 if (checked) PlannerReminders.cancel(context, task.id)
                                 if (checked && task.recurrence != "Não se repete") {
-                                    dao.insert(task.copy(id = 0, completed = false, createdAt = System.currentTimeMillis(), reminderAt = null))
+                                    val nextDate = nextTaskOccurrenceDate(task)
+                                    val alreadyScheduled = dao.allTasks().any { existing ->
+                                        !existing.completed && existing.title == task.title &&
+                                            existing.dueDate == nextDate && existing.recurrence == task.recurrence
+                                    }
+                                    if (!alreadyScheduled) {
+                                        dao.insert(task.copy(
+                                            id = 0,
+                                            completed = false,
+                                            createdAt = System.currentTimeMillis(),
+                                            reminderAt = null,
+                                            dueDate = nextDate,
+                                            linkedGoalStepId = null
+                                        ))
+                                    }
                                 }
                                 task.linkedGoalStepId?.let { stepId ->
                                     val goalDao = Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
@@ -239,24 +261,25 @@ private fun PlannerApp() {
                     5 -> ReportsScreen()
                     6 -> FinanceScreen()
                     7 -> WellbeingScreen()
-                    else -> {
-                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                            InfoCard(
-                                "Área de ${tabs[selectedTab].label}",
-                                "Esta seção será desenvolvida nas próximas etapas do Meu Planner 3.0."
-                            )
-                        }
-                    }
+                    8 -> MoreScreen(
+                        onSelect = { selectedTab = it },
+                        onAssistantClick = { showAssistant = true }
+                    )
+                    else -> HomeScreen(tasks, onAssistantClick = { showAssistant = true })
                 }
             }
 
             NavigationBar(containerColor = Color.White) {
-                tabs.forEachIndexed { index, tab ->
+                val primaryTabs = listOf(0, 1, 2, 8)
+                primaryTabs.forEach { index ->
+                    val isMore = index == 8
+                    val label = if (isMore) "Mais" else tabs[index].label
+                    val icon = if (isMore) Icons.Rounded.Menu else tabs[index].icon
                     NavigationBarItem(
-                        selected = selectedTab == index,
-                        onClick = { selectedTab = index },
-                        icon = { Icon(tab.icon, contentDescription = tab.label) },
-                        label = { Text(tab.label, fontSize = 10.sp) }
+                        selected = if (isMore) selectedTab >= 3 else selectedTab == index,
+                        onClick = { showAssistant = false; selectedTab = index },
+                        icon = { Icon(icon, contentDescription = label) },
+                        label = { Text(label, fontSize = 11.sp) }
                     )
                 }
             }
@@ -978,6 +1001,7 @@ private fun ReportsScreen() {
     val eventDao = database.eventDao()
     val scope = rememberCoroutineScope()
     var restoreUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var legacyImportUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var taskReportFilter by remember { mutableStateOf("Pendentes") }
     var selectedReportMonth by remember { mutableStateOf(LocalDate.now().withDayOfMonth(1)) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -990,6 +1014,7 @@ private fun ReportsScreen() {
         }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> restoreUri = uri }
+    val legacyImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> legacyImportUri = uri }
     val tasks by taskDao.observeAll().collectAsState(initial = emptyList())
     val goals by goalDao.observeGoals().collectAsState(initial = emptyList())
     val steps by goalDao.observeAllSteps().collectAsState(initial = emptyList())
@@ -1034,6 +1059,8 @@ private fun ReportsScreen() {
                     Button(onClick = { exportLauncher.launch("meu-planner-backup.json") }, colors = ButtonDefaults.buttonColors(containerColor = Accent), modifier = Modifier.weight(1f)) { Text("Fazer backup", fontSize = 11.sp) }
                     TextButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/*")) }, modifier = Modifier.weight(1f)) { Text("Restaurar", fontSize = 11.sp) }
                 }
+                Spacer(Modifier.height(7.dp))
+                TextButton(onClick = { legacyImportLauncher.launch(arrayOf("application/json", "text/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Importar dados do Planner 2.0") }
             }
         }
         Spacer(Modifier.height(18.dp))
@@ -1125,6 +1152,34 @@ private fun ReportsScreen() {
             containerColor = Color.White
         )
     }
+    if (legacyImportUri != null) {
+        AlertDialog(
+            onDismissRequest = { legacyImportUri = null },
+            title = { Text("Importar dados do Planner 2.0?", color = Ink) },
+            text = { Text("Os dados do arquivo serão convertidos e substituirão os dados atuais deste aparelho. A conversão é validada antes da restauração. Faça um backup atual antes de continuar.", color = Muted) },
+            confirmButton = { TextButton(onClick = {
+                val uri = legacyImportUri
+                legacyImportUri = null
+                if (uri != null) scope.launch {
+                    runCatching {
+                        val source = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: error("Não foi possível ler o arquivo.")
+                        val converted = PlannerV2Migration.convertToNativeBackup(source)
+                        val restored = PlannerBackup.restore(database, converted.first)
+                        Pair(converted.second, restored)
+                    }.onSuccess { result ->
+                        PlannerReminders.rescheduleAll(context, database)
+                        val summary = result.first
+                        val message = "Importação concluída: ${summary.tasks} tarefas, ${summary.goals} metas, ${summary.habits} hábitos, ${summary.transactions} lançamentos, ${summary.bills} contas, ${summary.investments} investimentos e ${summary.wellbeingEntries} registros de bem-estar."
+                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                    }.onFailure { error ->
+                        Toast.makeText(context, "Falha ao importar Planner 2.0: " + error.message, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }) { Text("Importar e substituir") } },
+            dismissButton = { TextButton(onClick = { legacyImportUri = null }) { Text("Cancelar") } },
+            containerColor = Color.White
+        )
+    }
 }
 
 @Composable
@@ -1157,7 +1212,48 @@ private fun PriorityReportRow(label: String, count: Int, total: Int) {
 }
 
 @Composable
-private fun HomeScreen(tasks: List<PlannerTask>) {
+@Composable
+private fun MoreScreen(onSelect: (Int) -> Unit, onAssistantClick: () -> Unit) {
+    val sections = listOf(
+        "Metas" to 3,
+        "Hábitos" to 4,
+        "Relatórios" to 5,
+        "Financeiro" to 6,
+        "Bem-estar" to 7
+    )
+    Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("Todas as áreas", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text("Acesse cada módulo do seu planejamento.", color = Muted, fontSize = 13.sp)
+        sections.forEach { (label, index) ->
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White)
+            ) {
+                TextButton(
+                    onClick = { onSelect(index) },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                ) {
+                    Text(label, color = Ink, fontSize = 15.sp)
+                }
+            }
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = SoftAccent)
+        ) {
+            TextButton(onClick = onAssistantClick, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                Text("Assistente inteligente", color = Accent, fontSize = 15.sp)
+            }
+        }
+    }
+}
+
+private fun HomeScreen(tasks: List<PlannerTask>, onAssistantClick: () -> Unit) {
     val context = LocalContext.current
     val database = remember {
         Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
@@ -1214,6 +1310,7 @@ private fun HomeScreen(tasks: List<PlannerTask>) {
                 Text("SUGESTÃO PARA HOJE", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                 Spacer(Modifier.height(5.dp))
                 Text(dailyGuidance, color = Ink, fontSize = 12.sp, lineHeight = 18.sp)
+                TextButton(onClick = onAssistantClick) { Text("Abrir assistente inteligente", color = Accent, fontSize = 11.sp) }
             }
         }
         Spacer(Modifier.height(18.dp))
