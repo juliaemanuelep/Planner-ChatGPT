@@ -14,6 +14,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -31,7 +32,7 @@ import java.text.NumberFormat
 import java.util.Locale
 
 @Composable
-fun AssistantScreen() {
+fun AssistantScreen(onBack: () -> Unit = {}) {
     val context = LocalContext.current
     val database = remember {
         Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
@@ -111,6 +112,7 @@ fun AssistantScreen() {
             .padding(bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        TextButton(onClick = onBack) { Text("‹ Voltar", color = Accent) }
         Text("ANÁLISE DO SEU PLANNER", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
         Text("Sugestões para organizar melhor seu dia", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text("Análise local baseada nos dados registrados neste aparelho.", color = Muted, fontSize = 12.sp)
