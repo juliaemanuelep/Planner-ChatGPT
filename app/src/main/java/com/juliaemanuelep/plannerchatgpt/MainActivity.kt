@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Home
@@ -156,7 +157,8 @@ private fun PlannerApp() {
         PlannerTab("Metas", Icons.Rounded.Flag),
         PlannerTab("Hábitos", Icons.Rounded.Repeat),
         PlannerTab("Relatórios", Icons.Rounded.BarChart),
-        PlannerTab("Financeiro", Icons.Rounded.AccountBalanceWallet)
+        PlannerTab("Financeiro", Icons.Rounded.AccountBalanceWallet),
+        PlannerTab("Bem-estar", Icons.Rounded.Favorite)
     )
     var selectedTab by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
@@ -165,7 +167,7 @@ private fun PlannerApp() {
             context.applicationContext,
             PlannerDatabase::class.java,
             "meu-planner.db"
-        ).addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5, PlannerDatabase.MIGRATION_5_6, PlannerDatabase.MIGRATION_6_7, PlannerDatabase.MIGRATION_7_8, PlannerDatabase.MIGRATION_8_9, PlannerDatabase.MIGRATION_9_10, PlannerDatabase.MIGRATION_10_11, PlannerDatabase.MIGRATION_11_12).build().taskDao()
+        ).addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5, PlannerDatabase.MIGRATION_5_6, PlannerDatabase.MIGRATION_6_7, PlannerDatabase.MIGRATION_7_8, PlannerDatabase.MIGRATION_8_9, PlannerDatabase.MIGRATION_9_10, PlannerDatabase.MIGRATION_10_11, PlannerDatabase.MIGRATION_11_12, PlannerDatabase.MIGRATION_12_13).build().taskDao()
     }
     val tasks by dao.observeAll().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
@@ -236,6 +238,7 @@ private fun PlannerApp() {
                     4 -> HabitsScreen()
                     5 -> ReportsScreen()
                     6 -> FinanceScreen()
+                    7 -> WellbeingScreen()
                     else -> {
                         Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                             InfoCard(
@@ -1500,3 +1503,86 @@ private fun InfoCard(title: String, description: String) {
         }
     }
 }
+
+@Composable
+private fun WellbeingScreen() {
+    val context = LocalContext.current
+    val database = remember {
+        Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
+            .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5, PlannerDatabase.MIGRATION_5_6, PlannerDatabase.MIGRATION_6_7, PlannerDatabase.MIGRATION_7_8, PlannerDatabase.MIGRATION_8_9, PlannerDatabase.MIGRATION_9_10, PlannerDatabase.MIGRATION_10_11, PlannerDatabase.MIGRATION_11_12, PlannerDatabase.MIGRATION_12_13)
+            .build()
+    }
+    val today = LocalDate.now().toString()
+    val entries by database.wellbeingDao().observeAll().collectAsState(initial = emptyList())
+    val todayEntry = entries.firstOrNull { it.date == today }
+    val scope = rememberCoroutineScope()
+    var mood by remember { mutableStateOf("Bem") }
+    var energy by remember { mutableIntStateOf(3) }
+    var sleep by remember { mutableIntStateOf(3) }
+    var note by remember { mutableStateOf("") }
+    LaunchedEffect(todayEntry?.date) {
+        mood = todayEntry?.mood ?: "Bem"
+        energy = todayEntry?.energy ?: 3
+        sleep = todayEntry?.sleepQuality ?: 3
+        note = todayEntry?.note ?: ""
+    }
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Text("Como você está hoje?", color = Ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, dd 'de' MMMM", java.util.Locale("pt", "BR"))), color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(14.dp))
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Seu humor", color = Ink, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                listOf("Ótimo", "Bem", "Neutro", "Cansado", "Difícil").forEach { option ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = mood == option, onClick = { mood = option })
+                        Text(option, color = Ink, fontSize = 13.sp)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text("Nível de energia: $energy/5", color = Ink, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (1..5).forEach { value ->
+                        TextButton(onClick = { energy = value }) {
+                            Text(value.toString(), color = if (energy == value) Accent else Muted, fontWeight = if (energy == value) FontWeight.Bold else FontWeight.Normal)
+                        }
+                    }
+                }
+                Text("Qualidade do sono: $sleep/5", color = Ink, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (1..5).forEach { value ->
+                        TextButton(onClick = { sleep = value }) {
+                            Text(value.toString(), color = if (sleep == value) Accent else Muted, fontWeight = if (sleep == value) FontWeight.Bold else FontWeight.Normal)
+                        }
+                    }
+                }
+                OutlinedTextField(value = note, onValueChange = { note = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Observações (opcional)") }, minLines = 2)
+                Spacer(Modifier.height(10.dp))
+                Button(onClick = {
+                    scope.launch {
+                        database.wellbeingDao().save(PlannerWellbeingEntry(today, mood, energy, sleep, note.trim()))
+                        Toast.makeText(context, "Registro de bem-estar salvo", Toast.LENGTH_SHORT).show()
+                    }
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (todayEntry == null) "Salvar registro de hoje" else "Atualizar registro de hoje")
+                }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("HISTÓRICO", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        Spacer(Modifier.height(8.dp))
+        if (entries.isEmpty()) InfoCard("Seu histórico começa aqui", "Registre seu humor, energia e sono para acompanhar seu bem-estar ao longo do tempo.")
+        entries.forEach { item ->
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(13.dp)) {
+                    Text(runCatching { LocalDate.parse(item.date).format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) }.getOrDefault(item.date), color = Accent, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    Text("Humor: ${item.mood} • Energia: ${item.energy}/5 • Sono: ${item.sleepQuality}/5", color = Ink, fontSize = 12.sp)
+                    if (item.note.isNotBlank()) Text(item.note, color = Muted, fontSize = 11.sp)
+                }
+            }
+            Spacer(Modifier.height(7.dp))
+        }
+    }
+}
+
