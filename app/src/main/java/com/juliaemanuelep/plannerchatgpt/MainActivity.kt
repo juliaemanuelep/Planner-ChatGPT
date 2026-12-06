@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -726,6 +727,8 @@ private fun HabitsScreen() {
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var showAdd by remember { mutableStateOf(false) }
     var editingHabit by remember { mutableStateOf<PlannerHabit?>(null) }
+    var habitSearch by remember { mutableStateOf("") }
+    var habitAreaFilter by remember { mutableStateOf("Todas") }
     var historyHabitId by remember { mutableStateOf<Long?>(null) }
     val monthStart = selectedDate.withDayOfMonth(1)
     val monthEnd = selectedDate.withDayOfMonth(selectedDate.lengthOfMonth())
@@ -746,6 +749,17 @@ private fun HabitsScreen() {
             }
         }
         Spacer(Modifier.height(12.dp))
+        OutlinedTextField(value = habitSearch, onValueChange = { habitSearch = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Buscar hábito") }, placeholder = { Text("Digite o nome do hábito") })
+        Spacer(Modifier.height(4.dp))
+        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            (listOf("Todas") + listOf("Pessoal", "Saúde", "Trabalho", "Estudos", "Financeiro", "Casa", "Bem-estar")).forEach { area ->
+                TextButton(onClick = { habitAreaFilter = area }) {
+                    Text(area, color = if (habitAreaFilter == area) Accent else Muted, fontSize = 11.sp, fontWeight = if (habitAreaFilter == area) FontWeight.Bold else FontWeight.Normal)
+                }
+            }
+        }
+        val filteredHabits = habits.filter { it.title.contains(habitSearch, ignoreCase = true) && (habitAreaFilter == "Todas" || it.area == habitAreaFilter) }
+        Spacer(Modifier.height(6.dp))
         Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
                 TextButton(onClick = { selectedDate = selectedDate.minusMonths(1) }) { Text("‹") }
@@ -773,9 +787,11 @@ private fun HabitsScreen() {
         Spacer(Modifier.height(12.dp))
         if (habits.isEmpty()) {
             InfoCard("Comece com um pequeno hábito", "Cadastre algo que deseja praticar e registre sua constância diariamente.")
+        } else if (filteredHabits.isEmpty()) {
+            InfoCard("Nenhum hábito encontrado", "Tente mudar a busca ou selecionar outra área.")
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                items(habits, key = { it.id }) { habit ->
+                items(filteredHabits, key = { it.id }) { habit ->
                     val habitChecks = checks.filter { it.habitId == habit.id }
                     val marked = habitChecks.any { it.date == selectedDate.toString() }
                     val monthlyCount = habitChecks.size
