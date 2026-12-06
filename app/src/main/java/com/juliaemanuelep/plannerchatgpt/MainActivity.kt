@@ -699,8 +699,8 @@ private fun GoalsScreen() {
                 if (steps.isEmpty()) item { Text("Adicione etapas para acompanhar o progresso.", color = Muted, fontSize = 12.sp) }
                 items(steps, key = { "step${it.id}" }) { step ->
                     Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(12.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                                 Checkbox(checked = step.completed, onCheckedChange = { checked ->
                                     scope.launch { dao.updateStep(step.copy(completed = checked, completedAt = if (checked) System.currentTimeMillis() else null)) }
                                 })
@@ -709,8 +709,10 @@ private fun GoalsScreen() {
                                     if (step.completedAt != null) Text("Concluída em " + java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale("pt", "BR")).format(java.util.Date(step.completedAt)), color = Muted, fontSize = 10.sp)
                                 }
                                 TextButton(onClick = { editingStep = step; itemType = "Etapa"; showItemDialog = true }) { Text("Editar", fontSize = 10.sp) }
-                                if (step.linkedTaskId == null && !step.completed) {
-                                    TextButton(onClick = {
+                            }
+                            if (step.linkedTaskId == null && !step.completed) {
+                                TextButton(
+                                    onClick = {
                                         scope.launch {
                                             database.withTransaction {
                                                 val currentStep = dao.getStep(step.id)
@@ -720,8 +722,11 @@ private fun GoalsScreen() {
                                                 }
                                             }
                                         }
-                                    }) { Text("Virar tarefa", fontSize = 10.sp) }
-                                }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Tornar tarefa", fontSize = 12.sp) }
+                            } else if (step.linkedTaskId != null) {
+                                Text("Tarefa vinculada", color = Accent, fontSize = 11.sp, modifier = Modifier.padding(start = 12.dp, top = 4.dp))
                             }
                         }
                     }
