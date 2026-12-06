@@ -216,7 +216,7 @@ private fun PlannerApp() {
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = if (showAssistant) "Assistente\ninteligente." else if (selectedTab == 0) "Seu dia,\nmais organizado." else tabs[selectedTab].label,
+                    text = if (showAssistant) "Assistente\ninteligente." else if (selectedTab == 0) "Seu dia,\nmais organizado." else if (selectedTab == 8) "Mais opções" else tabs[selectedTab].label,
                     fontSize = 30.sp,
                     lineHeight = 36.sp,
                     fontWeight = FontWeight.Bold,
