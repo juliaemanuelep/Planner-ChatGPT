@@ -152,6 +152,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (PlannerCloud.session(this) != null) PlannerCloudSyncScheduler.schedule(this)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -164,6 +169,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             runCatching { PlannerCloud.completeEmailConfirmation(this@MainActivity, callback) }
                 .onSuccess {
+                    PlannerCloudSyncScheduler.schedule(this@MainActivity)
                     Toast.makeText(this@MainActivity, "E-mail confirmado! Sua conta está conectada.", Toast.LENGTH_LONG).show()
                 }
                 .onFailure {
