@@ -899,6 +899,10 @@ private fun AddHabitDialog(initialHabit: PlannerHabit? = null, onDismiss: () -> 
     var frequency by remember(initialHabit?.id) { mutableStateOf(initialHabit?.frequency ?: "Todos os dias") }
     var area by remember(initialHabit?.id) { mutableStateOf(initialHabit?.area ?: "Pessoal") }
     var customDays by remember(initialHabit?.id) { mutableStateOf(initialHabit?.customDays ?: "") }
+    val weekDays = listOf("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
+    var selectedWeekDays by remember(initialHabit?.id) {
+        mutableStateOf(customDays.split(",", ";", "/").map { it.trim().lowercase() }.filter { it.isNotBlank() }.toSet())
+    }
     val frequencies = listOf("Todos os dias", "Dias úteis", "3 vezes/semana", "5 vezes/semana", "1 vez/semana", "Personalizada")
     val areas = listOf("Pessoal", "Saúde", "Trabalho", "Estudos", "Financeiro", "Casa", "Bem-estar")
     AlertDialog(
@@ -916,13 +920,29 @@ private fun AddHabitDialog(initialHabit: PlannerHabit? = null, onDismiss: () -> 
                     }
                 }
                 if (frequency == "Personalizada" || frequency == "3 vezes/semana" || frequency == "5 vezes/semana" || frequency == "1 vez/semana") {
-                    OutlinedTextField(
-                        value = customDays,
-                        onValueChange = { customDays = it },
-                        label = { Text("Dias da semana (opcional)") },
-                        placeholder = { Text("Ex.: Seg, Qua, Sex") },
-                        supportingText = { Text("Informe os dias separados por vírgula. Se deixar vazio, a frequência será flexível.") }
-                    )
+                    Text("Dias da semana (opcional)", color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        weekDays.forEach { day ->
+                            val key = day.lowercase()
+                            val selected = key in selectedWeekDays
+                            Button(
+                                onClick = {
+                                    selectedWeekDays = if (selected) selectedWeekDays - key else selectedWeekDays + key
+                                    customDays = weekDays.filter { it.lowercase() in selectedWeekDays }
+                                        .joinToString(", ")
+                                },
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 11.dp, vertical = 4.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (selected) Accent else SoftAccent,
+                                    contentColor = if (selected) Color.White else Accent
+                                )
+                            ) { Text(day, fontSize = 11.sp) }
+                        }
+                    }
+                    Text("Selecione os dias desejados. Sem seleção, a frequência será flexível.", color = Muted, fontSize = 10.sp)
                 }
                 Spacer(Modifier.height(8.dp))
                 Text("Área", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
