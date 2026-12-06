@@ -125,6 +125,95 @@ object PlannerCloud {
         rows.getJSONObject(0).getJSONObject("payload").toString()
     }
 
+
+    private fun syncPrefs(context: Context) =
+        context.getSharedPreferences("planner_cloud_sync", Context.MODE_PRIVATE)
+
+    private fun canonical(value: Any?): String = when (value) {
+        is JSONObject -> value.keys().asSequence().toList().sorted()
+            .joinToString(prefix = "{", postfix = "}") { key ->
+                JSONObject.quote(key) + ":" + canonical(value.get(key))
+            }
+        is JSONArray -> (0 until value.length()).map { canonical(value.get(it)) }.sorted()
+            .joinToString(prefix = "[", postfix = "]")
+        JSONObject.NULL -> "null"
+        null -> "null"
+        else -> JSONObject.valueToString(value)
+    }
+
+    fun fingerprint(json: String): String {
+        val bytes = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(canonical(JSONObject(json)).toByteArray(Charsets.UTF_8))
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
+
+    fun lastSyncedFingerprint(context: Context): String? {
+        val user = session(context)?.userId ?: return null
+        return syncPrefs(context).getString("baseline_$user", null)
+    }
+
+    fun rememberSynced(context: Context, json: String) {
+        val user = session(context)?.userId ?: return
+        syncPrefs(context).edit().putString("baseline_$user", fingerprint(json)).apply()
+    }
+
+    suspend fun inspectRemote(context: Context): String? = withContext(Dispatchers.IO) {
+        val current = validSession(context)
+        val path = "/rest/v1/planner_backups?select=payload&user_id=eq.${current.userId}"
+        val result = request("GET", path, null, current.accessToken)
+        val rows = JSONArray(result)
+        if (rows.length() == 0) null else rows.getJSONObject(0).getJSONObject("payload").toString()
+    }
+
+    suspend fun syncSafely(context: Context, database: PlannerDatabase): String =
+        withContext(Dispatchers.IO) {
+            val local = PlannerBackup.export(database)
+            val localHash = fingerprint(local)
+            val remote = inspectRemote(context)
+            val baseline = lastSyncedFingerprint(context)
+            if (remote == null) {
+                if (baseline != null) return@withContext "CONFLICT"
+                upload(context, local)
+                rememberSynced(context, local)
+                return@withContext "UPLOADED"
+            }
+            val remoteHash = fingerprint(remote)
+            if (localHash == remoteHash) {
+                rememberSynced(context, local)
+                return@withContext "OK"
+            }
+            if (baseline == null) return@withContext "CONFLICT"
+            val localChanged = localHash != baseline
+            val remoteChanged = remoteHash != baseline
+            when {
+                localChanged && remoteChanged -> "CONFLICT"
+                localChanged -> {
+                    upload(context, local)
+                    rememberSynced(context, local)
+                    "UPLOADED"
+                }
+                remoteChanged -> {
+                    PlannerBackup.restore(database, remote)
+                    rememberSynced(context, remote)
+                    "DOWNLOADED"
+                }
+                else -> "OK"
+            }
+        }
+
+    suspend fun chooseLocal(context: Context, database: PlannerDatabase) {
+        val local = PlannerBackup.export(database)
+        upload(context, local)
+        rememberSynced(context, local)
+    }
+
+    suspend fun chooseRemote(context: Context, database: PlannerDatabase): BackupRestoreSummary {
+        val remote = inspectRemote(context) ?: error("Ainda não existe backup na nuvem para esta conta.")
+        val summary = PlannerBackup.restore(database, remote)
+        rememberSynced(context, remote)
+        return summary
+    }
+
     private fun request(
         method: String,
         path: String,
