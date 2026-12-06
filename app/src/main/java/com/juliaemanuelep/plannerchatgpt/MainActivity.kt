@@ -915,8 +915,14 @@ private fun AddHabitDialog(initialHabit: PlannerHabit? = null, onDismiss: () -> 
                         Text(option, color = Ink, fontSize = 12.sp)
                     }
                 }
-                if (frequency == "Personalizada") {
-                    OutlinedTextField(value = customDays, onValueChange = { customDays = it }, label = { Text("Dias (ex.: Seg, Qua, Sex)") })
+                if (frequency == "Personalizada" || frequency == "3 vezes/semana" || frequency == "5 vezes/semana" || frequency == "1 vez/semana") {
+                    OutlinedTextField(
+                        value = customDays,
+                        onValueChange = { customDays = it },
+                        label = { Text("Dias da semana (opcional)") },
+                        placeholder = { Text("Ex.: Seg, Qua, Sex") },
+                        supportingText = { Text("Informe os dias separados por vírgula. Se deixar vazio, a frequência será flexível.") }
+                    )
                 }
                 Spacer(Modifier.height(8.dp))
                 Text("Área", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
