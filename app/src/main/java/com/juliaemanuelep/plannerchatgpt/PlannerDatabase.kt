@@ -170,6 +170,8 @@ interface PlannerHabitDao {
     suspend fun getCheck(habitId: Long, date: String): PlannerHabitCheck?
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertHabit(habit: PlannerHabit)
+    @Update
+    suspend fun updateHabit(habit: PlannerHabit)
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun mark(check: PlannerHabitCheck)
     @Query("DELETE FROM habit_checks WHERE habitId = :habitId AND date = :date")
