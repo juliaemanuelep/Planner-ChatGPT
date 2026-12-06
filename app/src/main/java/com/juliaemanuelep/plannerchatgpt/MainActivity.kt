@@ -87,23 +87,6 @@ val Canvas = Color(0xFFFBF8FF)
 val Accent = Color(0xFF7138C8)
 val SoftAccent = Color(0xFFF0E8FB)
 
-private fun nextTaskOccurrenceDate(task: PlannerTask): String {
-    val base = runCatching {
-        if (task.dueDate.isBlank()) LocalDate.now() else LocalDate.parse(task.dueDate)
-    }.getOrDefault(LocalDate.now())
-    return when (task.recurrence) {
-        "Diariamente" -> base.plusDays(1).toString()
-        "Dias úteis" -> {
-            var next = base.plusDays(1)
-            while (next.dayOfWeek.value > 5) next = next.plusDays(1)
-            next.toString()
-        }
-        "Semanalmente" -> base.plusWeeks(1).toString()
-        "Mensalmente" -> base.plusMonths(1).toString()
-        else -> task.dueDate
-    }
-}
-
 private fun habitWeekdays(habit: PlannerHabit): Set<Int> {
     val aliases = mapOf(
         "SEG" to 1, "SEGUNDA" to 1, "SEGUNDA-FEIRA" to 1,
