@@ -1428,13 +1428,14 @@ private fun HomeScreen(tasks: List<PlannerTask>, onAssistantClick: () -> Unit) {
     val events by database.eventDao().observeBetween(today.toString(), today.toString()).collectAsState(initial = emptyList())
     val pending = tasks.filter { !it.completed }
     val completed = tasks.count { it.completed }
-    val doneHabits = checks.map { it.habitId }.distinct().size
+    val scheduledHabits = habits.filter { isHabitScheduledOn(it, today) }
+    val doneHabits = scheduledHabits.count { habit -> checks.any { it.habitId == habit.id && it.date == today.toString() } }
     val goalProgress = if (steps.isEmpty()) 0 else steps.count { it.completed } * 100 / steps.size
     val overdueTasks = pending.count { task ->
         task.dueDate.isNotBlank() && runCatching { LocalDate.parse(task.dueDate).isBefore(today) }.getOrDefault(false)
     }
     val highPriorityPending = pending.count { it.priority == "Alta" }
-    val remainingHabits = (habits.size - doneHabits).coerceAtLeast(0)
+    val remainingHabits = (scheduledHabits.size - doneHabits).coerceAtLeast(0)
     val dailyGuidance = when {
         overdueTasks > 0 -> "Você tem $overdueTasks tarefa(s) atrasada(s). Reorganize os prazos e escolha uma para resolver primeiro."
         highPriorityPending > 0 -> "Há $highPriorityPending tarefa(s) de alta prioridade. Comece por uma delas antes de assumir novas atividades."
