@@ -1,0 +1,135 @@
+package com.juliaemanuelep.plannerchatgpt
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+private const val SUPABASE_URL = "https://dzikjsxgeteksicoicyu.supabase.co"
+private const val SUPABASE_KEY = "sb_publishable_fwjWjZes-3YxswMloWxmlw_ggnPTmUq"
+private const val PREFS = "planner_supabase_session"
+
+data class PlannerCloudSession(
+    val accessToken: String,
+    val refreshToken: String,
+    val userId: String,
+    val email: String
+)
+
+object PlannerCloud {
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun session(context: Context): PlannerCloudSession? {
+        val p = prefs(context)
+        val access = p.getString("access", null) ?: return null
+        val refresh = p.getString("refresh", null) ?: return null
+        val user = p.getString("user", null) ?: return null
+        return PlannerCloudSession(access, refresh, user, p.getString("email", "") ?: "")
+    }
+
+    private fun saveSession(context: Context, json: JSONObject): PlannerCloudSession {
+        val user = json.getJSONObject("user")
+        val value = PlannerCloudSession(
+            json.getString("access_token"),
+            json.getString("refresh_token"),
+            user.getString("id"),
+            user.optString("email")
+        )
+        prefs(context).edit()
+            .putString("access", value.accessToken)
+            .putString("refresh", value.refreshToken)
+            .putString("user", value.userId)
+            .putString("email", value.email)
+            .apply()
+        return value
+    }
+
+    fun signOut(context: Context) {
+        prefs(context).edit().clear().apply()
+    }
+
+    suspend fun signUp(context: Context, email: String, password: String): String =
+        withContext(Dispatchers.IO) {
+            val response = request(
+                "POST", "/auth/v1/signup",
+                JSONObject().put("email", email).put("password", password).toString()
+            )
+            val json = JSONObject(response)
+            if (json.has("access_token")) {
+                saveSession(context, json)
+                "Conta criada e sessão iniciada."
+            } else {
+                "Cadastro enviado. Confirme seu e-mail e depois entre no aplicativo."
+            }
+        }
+
+    suspend fun signIn(context: Context, email: String, password: String): PlannerCloudSession =
+        withContext(Dispatchers.IO) {
+            val response = request(
+                "POST", "/auth/v1/token?grant_type=password",
+                JSONObject().put("email", email).put("password", password).toString()
+            )
+            saveSession(context, JSONObject(response))
+        }
+
+    suspend fun upload(context: Context, backupJson: String) = withContext(Dispatchers.IO) {
+        val session = session(context) ?: error("Entre na sua conta antes de sincronizar.")
+        val row = JSONObject()
+            .put("user_id", session.userId)
+            .put("payload", JSONObject(backupJson))
+            .put("updated_at", java.time.Instant.now().toString())
+        request(
+            "POST", "/rest/v1/planner_backups?on_conflict=user_id",
+            JSONArray().put(row).toString(),
+            session.accessToken,
+            "resolution=merge-duplicates,return=minimal"
+        )
+    }
+
+    suspend fun download(context: Context): String = withContext(Dispatchers.IO) {
+        val session = session(context) ?: error("Entre na sua conta antes de restaurar.")
+        val path = "/rest/v1/planner_backups?select=payload&user_id=eq.${session.userId}"
+        val result = request("GET", path, null, session.accessToken)
+        val rows = JSONArray(result)
+        if (rows.length() == 0) error("Ainda não existe backup na nuvem para esta conta.")
+        rows.getJSONObject(0).getJSONObject("payload").toString()
+    }
+
+    private fun request(
+        method: String,
+        path: String,
+        body: String?,
+        accessToken: String? = null,
+        prefer: String? = null
+    ): String {
+        val connection = (URL(SUPABASE_URL + path).openConnection() as HttpURLConnection)
+        try {
+            connection.requestMethod = method
+            connection.connectTimeout = 20000
+            connection.readTimeout = 20000
+            connection.setRequestProperty("apikey", SUPABASE_KEY)
+            connection.setRequestProperty("Authorization", "Bearer ${accessToken ?: SUPABASE_KEY}")
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.setRequestProperty("Accept", "application/json")
+            if (prefer != null) connection.setRequestProperty("Prefer", prefer)
+            if (body != null) {
+                connection.doOutput = true
+                connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) {
+                val detail = runCatching { JSONObject(response).optString("message").ifBlank { response } }.getOrDefault(response)
+                error("Supabase ($status): ${detail.take(240)}")
+            }
+            return response
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
