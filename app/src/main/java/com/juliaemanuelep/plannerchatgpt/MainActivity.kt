@@ -167,6 +167,7 @@ private fun PlannerApp() {
     )
     var selectedTab by remember { mutableIntStateOf(0) }
     var showAssistant by remember { mutableStateOf(false) }
+    var showCloudSync by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val dao = remember {
         Room.databaseBuilder(
@@ -199,7 +200,7 @@ private fun PlannerApp() {
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = if (showAssistant) "Assistente\ninteligente." else if (selectedTab == 0) "Seu dia,\nmais organizado." else if (selectedTab == 8) "Mais opções" else tabs[selectedTab].label,
+                    text = if (showCloudSync) "Sua conta,\nseus dados." else if (showAssistant) "Assistente\ninteligente." else if (selectedTab == 0) "Seu dia,\nmais organizado." else if (selectedTab == 8) "Mais opções" else tabs[selectedTab].label,
                     fontSize = 30.sp,
                     lineHeight = 36.sp,
                     fontWeight = FontWeight.Bold,
@@ -213,7 +214,9 @@ private fun PlannerApp() {
                 )
                 Spacer(Modifier.height(24.dp))
 
-                if (showAssistant) {
+                if (showCloudSync) {
+                    CloudSyncScreen(onBack = { showCloudSync = false })
+                } else if (showAssistant) {
                     AssistantScreen(onBack = { showAssistant = false })
                 } else when (selectedTab) {
                     0 -> HomeScreen(tasks, onAssistantClick = { showAssistant = true })
@@ -263,7 +266,8 @@ private fun PlannerApp() {
                     7 -> WellbeingScreen()
                     8 -> MoreScreen(
                         onSelect = { selectedTab = it },
-                        onAssistantClick = { showAssistant = true }
+                        onAssistantClick = { showAssistant = true },
+                        onCloudSyncClick = { showCloudSync = true }
                     )
                     else -> HomeScreen(tasks, onAssistantClick = { showAssistant = true })
                 }
@@ -277,7 +281,7 @@ private fun PlannerApp() {
                     val icon = if (isMore) Icons.Rounded.Menu else tabs[index].icon
                     NavigationBarItem(
                         selected = if (isMore) selectedTab >= 3 else selectedTab == index,
-                        onClick = { showAssistant = false; selectedTab = index },
+                        onClick = { showAssistant = false; showCloudSync = false; selectedTab = index },
                         icon = { Icon(icon, contentDescription = label) },
                         label = { Text(label, fontSize = 11.sp) }
                     )
@@ -1212,7 +1216,7 @@ private fun PriorityReportRow(label: String, count: Int, total: Int) {
 }
 
 @Composable
-private fun MoreScreen(onSelect: (Int) -> Unit, onAssistantClick: () -> Unit) {
+private fun MoreScreen(onSelect: (Int) -> Unit, onAssistantClick: () -> Unit, onCloudSyncClick: () -> Unit) {
     val sections = listOf(
         "Metas" to 3,
         "Hábitos" to 4,
@@ -1247,6 +1251,15 @@ private fun MoreScreen(onSelect: (Int) -> Unit, onAssistantClick: () -> Unit) {
         ) {
             TextButton(onClick = onAssistantClick, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                 Text("Assistente inteligente", color = Accent, fontSize = 15.sp)
+            }
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White)
+        ) {
+            TextButton(onClick = onCloudSyncClick, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                Text("Conta e sincronização na nuvem", color = Ink, fontSize = 15.sp)
             }
         }
     }
