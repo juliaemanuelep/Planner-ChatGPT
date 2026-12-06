@@ -670,7 +670,7 @@ private fun GoalsScreen() {
                     matchesSearch && matchesFilter
                 }
                 if (visibleGoals.isEmpty()) InfoCard("Nenhuma meta encontrada", "Tente outro termo de busca.")
-                else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                else LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(visibleGoals, key = { it.id }) { goal ->
                         val goalSteps by dao.observeSteps(goal.id).collectAsState(initial = emptyList())
                         val done = goalSteps.count { it.completed }
@@ -689,7 +689,7 @@ private fun GoalsScreen() {
                 }
             }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item {
                     Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp)) {
@@ -937,7 +937,7 @@ private fun HabitsScreen() {
         } else if (filteredHabits.isEmpty()) {
             InfoCard("Nenhum hábito encontrado", "Tente mudar a busca ou selecionar outra área.")
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 items(filteredHabits, key = { it.id }) { habit ->
                     val habitChecks = checks.filter { it.habitId == habit.id }
                     val marked = habitChecks.any { it.date == selectedDate.toString() }
