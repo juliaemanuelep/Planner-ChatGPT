@@ -55,6 +55,8 @@ object PlannerBackup {
         val root = JSONObject(json)
         require(root.optString("format") == "meu-planner-backup") { "Este arquivo não é um backup do Meu Planner." }
         require(root.optInt("version") == 1) { "Versão de backup não compatível." }
+        val requiredSections = listOf("tasks", "events", "goals", "subareas", "steps", "habits", "checks")
+        requiredSections.forEach { key -> require(root.optJSONArray(key) != null) { "Backup incompleto: seção " + key + " ausente ou inválida." } }
         fun JSONArray.items(block: (JSONObject) -> Unit) { for (i in 0 until length()) block(getJSONObject(i)) }
         fun JSONObject.nullableLong(key: String): Long? = if (isNull(key) || !has(key)) null else getLong(key)
         val tasks = mutableListOf<PlannerTask>()
@@ -110,6 +112,19 @@ object PlannerBackup {
             if (savingsGoals.isNotEmpty()) database.savingsGoalDao().insertGoals(savingsGoals)
             if (savingsContributions.isNotEmpty()) database.savingsContributionDao().insertAll(savingsContributions)
             if (wellbeing.isNotEmpty()) database.wellbeingDao().insertAll(wellbeing)
+        }
+        val restoredChecks = listOf(
+            "tarefas" to (tasks.size to database.taskDao().allTasks().size),
+            "compromissos" to (events.size to database.eventDao().allEvents().size),
+            "metas" to (goals.size to database.goalDao().allGoals().size),
+            "etapas" to (steps.size to database.goalDao().allSteps().size),
+            "hábitos" to (habits.size to database.habitDao().allHabits().size),
+            "lançamentos financeiros" to (finance.size to database.financeDao().allEntries().size)
+        )
+        restoredChecks.forEach { (name, counts) ->
+            check(counts.first == counts.second) {
+                "Falha ao conferir " + name + ": esperados " + counts.first + ", gravados " + counts.second + "."
+            }
         }
     }
 }
