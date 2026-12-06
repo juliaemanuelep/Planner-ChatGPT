@@ -462,7 +462,7 @@ private fun CalendarScreen() {
                     val date = start.plusDays(offset.toLong())
                     Button(
                         onClick = { selectedDate = date; mode = "Dia" },
-                        modifier = Modifier.weight(1f).height(54.dp),
+                        modifier = Modifier.weight(1f).height(64.dp),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(2.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (date == selectedDate) Accent else Color.White,
@@ -472,6 +472,10 @@ private fun CalendarScreen() {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale("pt", "BR")), fontSize = 9.sp)
                             Text(date.dayOfMonth.toString(), fontWeight = FontWeight.Bold)
+                            val dayEvents = events.count { it.date == date.toString() }
+                            if (dayEvents > 0) {
+                                Text("$dayEvents", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = if (date == selectedDate) Color.White else Accent)
+                            }
                         }
                     }
                 }
