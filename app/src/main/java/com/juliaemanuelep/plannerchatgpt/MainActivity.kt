@@ -14,6 +14,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.ui.platform.LocalContext
 import androidx.room.Room
+import androidx.room.withTransaction
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -279,7 +280,19 @@ private fun PlannerApp() {
                             }
                         },
                         onDelete = { id ->
-                            scope.launch { dao.delete(id); PlannerReminders.cancel(context, id) }
+                            scope.launch {
+                                val goalDatabase = Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
+                                    .addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5, PlannerDatabase.MIGRATION_5_6, PlannerDatabase.MIGRATION_6_7, PlannerDatabase.MIGRATION_7_8, PlannerDatabase.MIGRATION_8_9, PlannerDatabase.MIGRATION_9_10, PlannerDatabase.MIGRATION_10_11, PlannerDatabase.MIGRATION_11_12, PlannerDatabase.MIGRATION_12_13)
+                                    .enableMultiInstanceInvalidation().build()
+                                goalDatabase.withTransaction {
+                                    goalDatabase.goalDao().getStepByLinkedTaskId(id)?.let { step ->
+                                        goalDatabase.goalDao().updateStep(step.copy(linkedTaskId = null))
+                                    }
+                                    dao.delete(id)
+                                }
+                                PlannerReminders.cancel(context, id)
+                                goalDatabase.close()
+                            }
                         }
                     )
                     2 -> CalendarScreen()
@@ -698,7 +711,15 @@ private fun GoalsScreen() {
                                 TextButton(onClick = { editingStep = step; itemType = "Etapa"; showItemDialog = true }) { Text("Editar", fontSize = 10.sp) }
                                 if (step.linkedTaskId == null && !step.completed) {
                                     TextButton(onClick = {
-                                        scope.launch { taskDao.insert(PlannerTask(title = step.title, priority = "Média", linkedGoalStepId = step.id)) }
+                                        scope.launch {
+                                            database.withTransaction {
+                                                val currentStep = dao.getStep(step.id)
+                                                if (currentStep != null && currentStep.linkedTaskId == null) {
+                                                    val taskId = taskDao.insert(PlannerTask(title = currentStep.title, priority = "Média", linkedGoalStepId = currentStep.id))
+                                                    dao.updateStep(currentStep.copy(linkedTaskId = taskId))
+                                                }
+                                            }
+                                        }
                                     }) { Text("Virar tarefa", fontSize = 10.sp) }
                                 }
                             }
