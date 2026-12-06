@@ -1053,6 +1053,8 @@ private fun ReportsScreen() {
     val goalDao = database.goalDao()
     val habitDao = database.habitDao()
     val eventDao = database.eventDao()
+    val financeDao = database.financeDao()
+    val wellbeingDao = database.wellbeingDao()
     val scope = rememberCoroutineScope()
     var restoreUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var legacyImportUri by remember { mutableStateOf<android.net.Uri?>(null) }
@@ -1077,6 +1079,16 @@ private fun ReportsScreen() {
     val monthEnd = selectedReportMonth.withDayOfMonth(selectedReportMonth.lengthOfMonth())
     val checks by habitDao.observeChecks(monthStart.toString(), monthEnd.toString()).collectAsState(initial = emptyList())
     val events by eventDao.observeBetween(monthStart.toString(), monthEnd.toString()).collectAsState(initial = emptyList())
+    val financeEntries by financeDao.observeEntries().collectAsState(initial = emptyList())
+    val wellbeingEntries by wellbeingDao.observeBetween(monthStart.toString(), monthEnd.toString()).collectAsState(initial = emptyList())
+    val monthFinanceEntries = financeEntries.filter { it.date.startsWith(selectedReportMonth.toString()) }
+    val monthIncome = monthFinanceEntries.filter { it.type == "Receita" }.sumOf { it.amountCents }
+    val monthExpenses = monthFinanceEntries.filter { it.type == "Despesa" }.sumOf { it.amountCents }
+    val monthBalance = monthIncome - monthExpenses
+    val averageEnergy = wellbeingEntries.map { it.energy }.average().takeIf { !it.isNaN() } ?: 0.0
+    val averageSleep = wellbeingEntries.map { it.sleepQuality }.average().takeIf { !it.isNaN() } ?: 0.0
+    val frequentMood = wellbeingEntries.groupingBy { it.mood }.eachCount().maxByOrNull { it.value }?.key ?: "—"
+    val moneyFormat = remember { java.text.NumberFormat.getCurrencyInstance(java.util.Locale("pt", "BR")) }
 
     val completedTasks = tasks.count { it.completed }
     val pendingTasks = tasks.size - completedTasks
@@ -1165,6 +1177,38 @@ private fun ReportsScreen() {
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
             SummaryCard("Compromissos", events.size.toString(), "neste mês", Modifier.weight(1f))
             SummaryCard("Registros", completedHabits.toString(), "de hábitos", Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("RESUMO FINANCEIRO", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(15.dp)) {
+                Text("Saldo do mês", color = Muted, fontSize = 11.sp)
+                Text(moneyFormat.format(monthBalance / 100.0), color = Ink, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column {
+                        Text("Receitas", color = Muted, fontSize = 10.sp)
+                        Text(moneyFormat.format(monthIncome / 100.0), color = Color(0xFF23845A), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    }
+                    Column {
+                        Text("Despesas", color = Muted, fontSize = 10.sp)
+                        Text(moneyFormat.format(monthExpenses / 100.0), color = Color(0xFFC14B62), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                    }
+                }
+                Text("${monthFinanceEntries.size} lançamentos no mês", color = Muted, fontSize = 10.sp)
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("BEM-ESTAR", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+        if (wellbeingEntries.isEmpty()) {
+            InfoCard("Sem registros neste mês", "Registre humor, energia e sono para acompanhar esses indicadores.")
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
+                SummaryCard("Energia média", String.format(java.util.Locale("pt", "BR"), "%.1f/5", averageEnergy), "no mês", Modifier.weight(1f))
+                SummaryCard("Sono médio", String.format(java.util.Locale("pt", "BR"), "%.1f/5", averageSleep), "no mês", Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            SummaryCard("Humor mais frequente", frequentMood, "${wellbeingEntries.size} registros no mês", Modifier.fillMaxWidth())
         }
         Spacer(Modifier.height(18.dp))
         Text("METAS", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
