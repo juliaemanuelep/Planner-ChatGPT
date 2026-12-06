@@ -260,14 +260,22 @@ private fun PlannerApp() {
                                             existing.dueDate == nextDate && existing.recurrence == task.recurrence
                                     }
                                     if (!alreadyScheduled) {
-                                        dao.insert(task.copy(
+                                        val nextReminderAt = task.reminderAt?.let { reminderMillis ->
+                                            val zone = java.time.ZoneId.systemDefault()
+                                            val reminderTime = java.time.Instant.ofEpochMilli(reminderMillis).atZone(zone).toLocalTime()
+                                            java.time.LocalDate.parse(nextDate).atTime(reminderTime).atZone(zone).toInstant().toEpochMilli()
+                                        }
+                                        val nextTaskId = dao.insert(task.copy(
                                             id = 0,
                                             completed = false,
                                             createdAt = System.currentTimeMillis(),
-                                            reminderAt = null,
+                                            reminderAt = nextReminderAt,
                                             dueDate = nextDate,
                                             linkedGoalStepId = null
                                         ))
+                                        if (nextReminderAt != null) {
+                                            PlannerReminders.schedule(context, nextTaskId, task.title, "Lembrete de tarefa", nextReminderAt)
+                                        }
                                     }
                                 }
                                 task.linkedGoalStepId?.let { stepId ->
