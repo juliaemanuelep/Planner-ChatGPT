@@ -100,11 +100,11 @@ fun FinanceScreen() {
         if (uri != null) {
             runCatching {
                 context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { writer ->
-                    writer.write("Data;Tipo;Descrição;Categoria;Valor;Observação\\n")
+                    writer.write("Data;Tipo;Descrição;Categoria;Valor;Observação\n")
                     monthEntries.sortedBy { it.date }.forEach { entry ->
                         val safe = listOf(entry.date, entry.type, entry.title, entry.category, "%.2f".format(Locale.US, entry.amountCents / 100.0), entry.note)
-                            .map { it.replace("\\r", " ").replace("\\n", " ").replace(";", ",") }
-                        writer.write(safe.joinToString(";") + "\\n")
+                            .map { it.replace("\r", " ").replace("\n", " ").replace(";", ",") }
+                        writer.write(safe.joinToString(";") + "\n")
                     }
                 }
             }
