@@ -252,7 +252,13 @@ private fun PlannerApp() {
                         onToggle = { task, checked ->
                             scope.launch {
                                 dao.update(task.copy(completed = checked))
-                                if (checked) PlannerReminders.cancel(context, task.id)
+                                if (checked) {
+                                    PlannerReminders.cancel(context, task.id)
+                                } else {
+                                    task.reminderAt?.let { reminderAt ->
+                                        PlannerReminders.schedule(context, task.id, task.title, "Lembrete de tarefa", reminderAt)
+                                    }
+                                }
                                 if (checked && task.recurrence != "Não se repete") {
                                     val nextDate = nextTaskOccurrenceDate(task)
                                     val alreadyScheduled = dao.allTasks().any { existing ->
