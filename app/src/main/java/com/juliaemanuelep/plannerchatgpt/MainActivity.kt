@@ -949,7 +949,9 @@ private fun HabitsScreen() {
                 items(filteredHabits, key = { it.id }) { habit ->
                     val habitChecks = checks.filter { it.habitId == habit.id }
                     val marked = habitChecks.any { it.date == selectedDate.toString() }
-                    val monthlyCount = habitChecks.size
+                    val monthlyCount = habitChecks.count { check ->
+                        runCatching { !LocalDate.parse(check.date).isAfter(selectedDate) }.getOrDefault(false)
+                    }
                     val expected = expectedHabitOccurrences(habit, monthStart, selectedDate)
                     val monthPercent = if (expected == 0) 0 else (monthlyCount * 100 / expected).coerceAtMost(100)
                     val streak = run {
