@@ -1,6 +1,9 @@
 package com.juliaemanuelep.plannerchatgpt
 
 import android.os.Bundle
+import android.content.Intent
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -132,6 +135,7 @@ private fun expectedHabitOccurrences(habit: PlannerHabit, monthStart: LocalDate,
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleAuthCallback(intent)
         setContent {
             MaterialTheme(
                 colorScheme = lightColorScheme(
@@ -144,6 +148,26 @@ class MainActivity : ComponentActivity() {
             ) {
                 PlannerApp()
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleAuthCallback(intent)
+    }
+
+    private fun handleAuthCallback(source: Intent?) {
+        val callback = source?.data ?: return
+        if (callback.scheme != "meuplanner" || callback.host != "auth" || callback.path != "/callback") return
+        lifecycleScope.launch {
+            runCatching { PlannerCloud.completeEmailConfirmation(this@MainActivity, callback) }
+                .onSuccess {
+                    Toast.makeText(this@MainActivity, "E-mail confirmado! Sua conta está conectada.", Toast.LENGTH_LONG).show()
+                }
+                .onFailure {
+                    Toast.makeText(this@MainActivity, "Falha ao confirmar e-mail: ${it.message}", Toast.LENGTH_LONG).show()
+                }
         }
     }
 }
