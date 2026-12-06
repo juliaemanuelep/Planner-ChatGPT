@@ -4,6 +4,12 @@ import androidx.room.withTransaction
 import org.json.JSONArray
 import org.json.JSONObject
 
+data class BackupRestoreSummary(
+    val tasks: Int, val events: Int, val goals: Int, val steps: Int,
+    val habits: Int, val finance: Int, val budgets: Int, val recurring: Int,
+    val savingsGoals: Int, val savingsContributions: Int, val wellbeing: Int
+)
+
 object PlannerBackup {
     suspend fun export(database: PlannerDatabase): String {
         val root = JSONObject()
@@ -51,7 +57,7 @@ object PlannerBackup {
         return root.toString(2)
     }
 
-    suspend fun restore(database: PlannerDatabase, json: String) {
+    suspend fun restore(database: PlannerDatabase, json: String): BackupRestoreSummary {
         val root = JSONObject(json)
         require(root.optString("format") == "meu-planner-backup") { "Este arquivo não é um backup do Meu Planner." }
         require(root.optInt("version") == 1) { "Versão de backup não compatível." }
@@ -119,12 +125,21 @@ object PlannerBackup {
             "metas" to (goals.size to database.goalDao().allGoals().size),
             "etapas" to (steps.size to database.goalDao().allSteps().size),
             "hábitos" to (habits.size to database.habitDao().allHabits().size),
-            "lançamentos financeiros" to (finance.size to database.financeDao().allEntries().size)
+            "lançamentos financeiros" to (finance.size to database.financeDao().allEntries().size),
+            "orçamentos" to (budgets.size to database.financeBudgetDao().allBudgets().size),
+            "contas recorrentes" to (recurring.size to database.recurringBillDao().allBills().size),
+            "metas financeiras" to (savingsGoals.size to database.savingsGoalDao().allGoals().size),
+            "aportes financeiros" to (savingsContributions.size to database.savingsContributionDao().all().size),
+            "registros de bem-estar" to (wellbeing.size to database.wellbeingDao().all().size)
         )
         restoredChecks.forEach { (name, counts) ->
             check(counts.first == counts.second) {
                 "Falha ao conferir " + name + ": esperados " + counts.first + ", gravados " + counts.second + "."
             }
         }
+        return BackupRestoreSummary(
+            tasks.size, events.size, goals.size, steps.size, habits.size, finance.size,
+            budgets.size, recurring.size, savingsGoals.size, savingsContributions.size, wellbeing.size
+        )
     }
 }
