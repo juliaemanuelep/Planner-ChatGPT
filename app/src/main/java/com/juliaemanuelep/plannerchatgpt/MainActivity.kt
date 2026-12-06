@@ -976,6 +976,7 @@ private fun ReportsScreen() {
     val scope = rememberCoroutineScope()
     var restoreUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var taskReportFilter by remember { mutableStateOf("Pendentes") }
+    var selectedReportMonth by remember { mutableStateOf(LocalDate.now().withDayOfMonth(1)) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch {
             runCatching {
@@ -990,9 +991,8 @@ private fun ReportsScreen() {
     val goals by goalDao.observeGoals().collectAsState(initial = emptyList())
     val steps by goalDao.observeAllSteps().collectAsState(initial = emptyList())
     val habits by habitDao.observeHabits().collectAsState(initial = emptyList())
-    val today = LocalDate.now()
-    val monthStart = today.withDayOfMonth(1)
-    val monthEnd = today.withDayOfMonth(today.lengthOfMonth())
+    val monthStart = selectedReportMonth.withDayOfMonth(1)
+    val monthEnd = selectedReportMonth.withDayOfMonth(selectedReportMonth.lengthOfMonth())
     val checks by habitDao.observeChecks(monthStart.toString(), monthEnd.toString()).collectAsState(initial = emptyList())
     val events by eventDao.observeBetween(monthStart.toString(), monthEnd.toString()).collectAsState(initial = emptyList())
 
@@ -1002,7 +1002,7 @@ private fun ReportsScreen() {
     val completedSteps = steps.count { it.completed }
     val goalRate = if (steps.isEmpty()) 0 else completedSteps * 100 / steps.size
     val completedHabits = checks.size
-    val possibleHabitChecks = habits.size * today.dayOfMonth
+    val possibleHabitChecks = habits.size * selectedReportMonth.lengthOfMonth()
     val habitRate = if (possibleHabitChecks == 0) 0 else (completedHabits * 100 / possibleHabitChecks).coerceAtMost(100)
     val reportTasks = when (taskReportFilter) {
         "Concluídas" -> tasks.filter { it.completed }
@@ -1029,7 +1029,11 @@ private fun ReportsScreen() {
         }
         Spacer(Modifier.height(18.dp))
         Text("VISÃO DO MÊS", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
-        Text(today.format(DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale("pt", "BR"))), color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            TextButton(onClick = { selectedReportMonth = selectedReportMonth.minusMonths(1) }) { Text("‹") }
+            Text(selectedReportMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale("pt", "BR"))), color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            TextButton(onClick = { if (selectedReportMonth.isBefore(LocalDate.now().withDayOfMonth(1))) selectedReportMonth = selectedReportMonth.plusMonths(1) }, enabled = selectedReportMonth.isBefore(LocalDate.now().withDayOfMonth(1))) { Text("›") }
+        }
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
             SummaryCard("Tarefas", completedTasks.toString(), "concluídas", Modifier.weight(1f))
@@ -1046,7 +1050,7 @@ private fun ReportsScreen() {
         Spacer(Modifier.height(8.dp))
         ReportProgressCard("Etapas das metas", goalRate, "$completedSteps de ${steps.size} etapas concluídas")
         Spacer(Modifier.height(8.dp))
-        ReportProgressCard("Constância dos hábitos", habitRate, "$completedHabits registros em ${today.dayOfMonth} dias do mês")
+        ReportProgressCard("Constância dos hábitos", habitRate, "$completedHabits registros no mês")
         Spacer(Modifier.height(18.dp))
         Text("TAREFAS POR PRIORIDADE", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
         Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
