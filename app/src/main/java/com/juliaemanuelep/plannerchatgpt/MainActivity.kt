@@ -1212,7 +1212,6 @@ private fun PriorityReportRow(label: String, count: Int, total: Int) {
 }
 
 @Composable
-@Composable
 private fun MoreScreen(onSelect: (Int) -> Unit, onAssistantClick: () -> Unit) {
     val sections = listOf(
         "Metas" to 3,
@@ -1253,6 +1252,7 @@ private fun MoreScreen(onSelect: (Int) -> Unit, onAssistantClick: () -> Unit) {
     }
 }
 
+@Composable
 private fun HomeScreen(tasks: List<PlannerTask>, onAssistantClick: () -> Unit) {
     val context = LocalContext.current
     val database = remember {
