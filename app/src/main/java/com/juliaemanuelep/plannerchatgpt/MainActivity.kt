@@ -1767,6 +1767,7 @@ private fun WellbeingScreen() {
     var energy by remember { mutableIntStateOf(3) }
     var sleep by remember { mutableIntStateOf(3) }
     var note by remember { mutableStateOf("") }
+    var entryToDelete by remember { mutableStateOf<PlannerWellbeingEntry?>(null) }
     LaunchedEffect(todayEntry?.date) {
         mood = todayEntry?.mood ?: "Bem"
         energy = todayEntry?.energy ?: 3
@@ -1846,10 +1847,40 @@ private fun WellbeingScreen() {
                     Text(runCatching { LocalDate.parse(item.date).format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) }.getOrDefault(item.date), color = Accent, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                     Text("Humor: ${item.mood} • Energia: ${item.energy}/5 • Sono: ${item.sleepQuality}/5", color = Ink, fontSize = 12.sp)
                     if (item.note.isNotBlank()) Text(item.note, color = Muted, fontSize = 11.sp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { entryToDelete = item }) {
+                            Text("Excluir registro", color = Muted, fontSize = 11.sp)
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(7.dp))
         }
+    }
+    entryToDelete?.let { item ->
+        AlertDialog(
+            onDismissRequest = { entryToDelete = null },
+            title = { Text("Excluir registro?", color = Ink, fontWeight = FontWeight.Bold) },
+            text = { Text("O registro de ${item.date} será removido do histórico de bem-estar.", color = Muted) },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        database.wellbeingDao().delete(item.date)
+                        if (item.date == today) {
+                            mood = "Bem"
+                            energy = 3
+                            sleep = 3
+                            note = ""
+                        }
+                        entryToDelete = null
+                    }
+                }) { Text("Excluir", color = Color(0xFFC14B62)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { entryToDelete = null }) { Text("Cancelar") }
+            },
+            containerColor = Color.White
+        )
     }
 }
 
