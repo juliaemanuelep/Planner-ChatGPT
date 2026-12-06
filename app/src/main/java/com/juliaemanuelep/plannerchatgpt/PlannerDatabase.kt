@@ -166,6 +166,8 @@ interface PlannerHabitDao {
     @Query("DELETE FROM habits") suspend fun clearHabits()
     @Query("SELECT * FROM habit_checks WHERE date >= :start AND date <= :end ORDER BY date DESC")
     fun observeChecks(start: String, end: String): Flow<List<PlannerHabitCheck>>
+    @Query("SELECT * FROM habit_checks ORDER BY date DESC")
+    fun observeAllChecks(): Flow<List<PlannerHabitCheck>>
     @Query("SELECT * FROM habit_checks WHERE habitId = :habitId ORDER BY date DESC")
     fun observeHistory(habitId: Long): Flow<List<PlannerHabitCheck>>
     @Query("SELECT * FROM habit_checks WHERE habitId = :habitId AND date = :date LIMIT 1")
