@@ -48,3 +48,13 @@ A branch de desenvolvimento é `planner-3.0-dev`; a branch `main` permanece pres
 
 ### Correção de compilação
 A tela do Assistente recebe agora a ação de retorno (`onBack`) utilizada pela navegação principal. A compilação deve ser validada novamente após esta correção.
+
+## Revisão de navegação e compatibilidade móvel
+
+A navegação inferior foi simplificada para Início, Tarefas, Agenda e Mais. A área Mais mantém acesso a Metas, Hábitos, Relatórios, Financeiro, Bem-estar e Assistente. A tela principal respeita as áreas seguras do Android e o espaço do teclado para reduzir sobreposição com os controles do sistema.
+
+O workflow `Build Meu Planner Android` também está habilitado para pull requests direcionados à `main`. A revisão está aberta como PR em rascunho: https://github.com/juliaemanuelep/Planner-ChatGPT/pull/1.
+
+## Dependências externas ainda necessárias
+
+A sincronização real entre dispositivos e a IA conversacional não podem ser ativadas apenas no código Android: precisam de um backend privado, autenticação, regras de acesso por usuário e credenciais de ambiente. Nenhuma chave de serviço deve ser colocada no APK. Até a configuração desse backend, os dados continuam armazenados localmente no aparelho e o assistente usa análise local.
