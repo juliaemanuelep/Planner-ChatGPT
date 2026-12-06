@@ -58,3 +58,7 @@ O workflow `Build Meu Planner Android` também está habilitado para pull reques
 ## Dependências externas ainda necessárias
 
 A sincronização real entre dispositivos e a IA conversacional não podem ser ativadas apenas no código Android: precisam de um backend privado, autenticação, regras de acesso por usuário e credenciais de ambiente. Nenhuma chave de serviço deve ser colocada no APK. Até a configuração desse backend, os dados continuam armazenados localmente no aparelho e o assistente usa análise local.
+
+## Testes automatizados
+
+O workflow executa `testDebugUnitTest` antes de montar o APK. Foram adicionados testes unitários para recorrência diária, dias úteis, semanal, mensal e para evitar que tarefas atrasadas gerem uma ocorrência já vencida. A validação de compilação e testes da revisão atual depende da execução do workflow no GitHub Actions.
