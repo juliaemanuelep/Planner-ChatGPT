@@ -289,7 +289,35 @@ interface PlannerRecurringBillDao {
     @Query("DELETE FROM finance_recurring") suspend fun clearBills()
 }
 
-@Database(entities = [PlannerTask::class, PlannerEvent::class, PlannerGoal::class, PlannerGoalSubarea::class, PlannerGoalStep::class, PlannerHabit::class, PlannerHabitCheck::class, PlannerFinanceEntry::class, PlannerFinanceBudget::class, PlannerRecurringBill::class, PlannerSavingsGoal::class, PlannerSavingsContribution::class], version = 12, exportSchema = false)
+
+@Entity(tableName = "wellbeing_entries")
+data class PlannerWellbeingEntry(
+    @PrimaryKey val date: String,
+    val mood: String,
+    val energy: Int,
+    val sleepQuality: Int,
+    val note: String = ""
+)
+
+@Dao
+interface PlannerWellbeingDao {
+    @Query("SELECT * FROM wellbeing_entries ORDER BY date DESC")
+    fun observeAll(): Flow<List<PlannerWellbeingEntry>>
+    @Query("SELECT * FROM wellbeing_entries WHERE date >= :start AND date <= :end ORDER BY date DESC")
+    fun observeBetween(start: String, end: String): Flow<List<PlannerWellbeingEntry>>
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun save(entry: PlannerWellbeingEntry)
+    @Query("DELETE FROM wellbeing_entries WHERE date = :date")
+    suspend fun delete(date: String)
+    @Query("SELECT * FROM wellbeing_entries")
+    suspend fun all(): List<PlannerWellbeingEntry>
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<PlannerWellbeingEntry>)
+    @Query("DELETE FROM wellbeing_entries")
+    suspend fun clear()
+}
+
+@Database(entities = [PlannerTask::class, PlannerEvent::class, PlannerGoal::class, PlannerGoalSubarea::class, PlannerGoalStep::class, PlannerHabit::class, PlannerHabitCheck::class, PlannerFinanceEntry::class, PlannerFinanceBudget::class, PlannerRecurringBill::class, PlannerSavingsGoal::class, PlannerSavingsContribution::class, PlannerWellbeingEntry::class], version = 13, exportSchema = false)
 abstract class PlannerDatabase : RoomDatabase() {
     abstract fun taskDao(): PlannerTaskDao
     abstract fun eventDao(): PlannerEventDao
