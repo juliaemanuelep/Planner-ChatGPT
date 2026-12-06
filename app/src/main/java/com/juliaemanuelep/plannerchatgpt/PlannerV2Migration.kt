@@ -104,11 +104,11 @@ object PlannerV2Migration {
             val history = item.optJSONArray("history")
             val description = buildString {
                 append(item.str("notes"))
-                if (isNotEmpty()) append("\\n\\n")
+                if (isNotEmpty()) append("\n\n")
                 append("Progresso registrado no Planner 2.0: ")
                 append(item.optInt("progress", 0).coerceIn(0, 100)).append("%.")
                 if (history != null && history.length() > 0) {
-                    append("\\nHistórico anterior: ").append(history.toString())
+                    append("\nHistórico anterior: ").append(history.toString())
                 }
             }
             goals.put(JSONObject().put("id", goalId).put("title", title)
