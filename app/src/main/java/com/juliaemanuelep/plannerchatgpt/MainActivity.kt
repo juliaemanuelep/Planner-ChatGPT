@@ -161,6 +161,7 @@ private fun PlannerApp() {
         PlannerTab("Bem-estar", Icons.Rounded.Favorite)
     )
     var selectedTab by remember { mutableIntStateOf(0) }
+    var showAssistant by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val dao = remember {
         Room.databaseBuilder(
@@ -207,8 +208,10 @@ private fun PlannerApp() {
                 )
                 Spacer(Modifier.height(24.dp))
 
-                when (selectedTab) {
-                    0 -> HomeScreen(tasks)
+                if (showAssistant) {
+                    AssistantScreen(onBack = { showAssistant = false })
+                } else when (selectedTab) {
+                    0 -> HomeScreen(tasks, onAssistantClick = { showAssistant = true })
                     1 -> TasksScreen(
                         tasks = tasks,
                         onAddClick = { editingTask = null; showAddTask = true },
@@ -1189,7 +1192,7 @@ private fun PriorityReportRow(label: String, count: Int, total: Int) {
 }
 
 @Composable
-private fun HomeScreen(tasks: List<PlannerTask>) {
+private fun HomeScreen(tasks: List<PlannerTask>, onAssistantClick: () -> Unit) {
     val context = LocalContext.current
     val database = remember {
         Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
@@ -1246,6 +1249,7 @@ private fun HomeScreen(tasks: List<PlannerTask>) {
                 Text("SUGESTÃO PARA HOJE", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                 Spacer(Modifier.height(5.dp))
                 Text(dailyGuidance, color = Ink, fontSize = 12.sp, lineHeight = 18.sp)
+                TextButton(onClick = onAssistantClick) { Text("Abrir assistente inteligente", color = Accent, fontSize = 11.sp) }
             }
         }
         Spacer(Modifier.height(18.dp))
