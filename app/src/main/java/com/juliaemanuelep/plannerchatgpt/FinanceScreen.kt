@@ -319,7 +319,25 @@ fun FinanceScreen() {
                                 Text((if (entry.type == "Receita") "+ " else "− ") + money.format(entry.amountCents / 100.0), color = if (entry.type == "Receita") Color(0xFF23845A) else Color(0xFFC14B62), fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                 Row {
                                     TextButton(onClick = { editingEntry = entry }) { Text("Editar", color = Accent, fontSize = 10.sp) }
-                                    TextButton(onClick = { scope.launch { dao.delete(entry.id) } }) { Text("Excluir", color = Muted, fontSize = 10.sp) }
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            db.withTransaction {
+                                                dao.delete(entry.id)
+                                                if (entry.note.contains("Conta recorrente")) {
+                                                    val entryMonth = runCatching { YearMonth.from(LocalDate.parse(entry.date)).toString() }.getOrDefault("")
+                                                    recurringDao.allBills()
+                                                        .filter { bill ->
+                                                            bill.title == entry.title &&
+                                                                bill.category == entry.category &&
+                                                                bill.dueDay.coerceIn(1, runCatching { YearMonth.parse(entryMonth).lengthOfMonth() }.getOrDefault(31)) ==
+                                                                    runCatching { LocalDate.parse(entry.date).dayOfMonth }.getOrDefault(-1) &&
+                                                                bill.lastLaunchedMonth == entryMonth
+                                                        }
+                                                        .forEach { bill -> recurringDao.update(bill.copy(lastLaunchedMonth = "")) }
+                                                }
+                                            }
+                                        }
+                                    }) { Text("Excluir", color = Muted, fontSize = 10.sp) }
                                 }
                             }
                         }
