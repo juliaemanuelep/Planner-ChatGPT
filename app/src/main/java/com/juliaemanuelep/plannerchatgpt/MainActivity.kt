@@ -1306,6 +1306,8 @@ private fun TasksScreen(
         val matchesQuery = task.title.contains(searchQuery, ignoreCase = true)
         val matchesStatus = when (statusFilter) {
             "Pendentes" -> !task.completed
+            "Atrasadas" -> !task.completed && task.dueDate.isNotBlank() &&
+                runCatching { LocalDate.parse(task.dueDate).isBefore(LocalDate.now()) }.getOrDefault(false)
             "Concluídas" -> task.completed
             else -> true
         }
@@ -1339,9 +1341,9 @@ private fun TasksScreen(
         )
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-            listOf("Todas", "Pendentes", "Concluídas").forEach { option ->
+            listOf("Todas", "Pendentes", "Atrasadas", "Concluídas").forEach { option ->
                 TextButton(onClick = { statusFilter = option }, modifier = Modifier.weight(1f)) {
-                    Text(option, color = if (statusFilter == option) Accent else Muted, fontSize = 11.sp,
+                    Text(option, color = if (statusFilter == option) Accent else Muted, fontSize = 10.sp,
                         fontWeight = if (statusFilter == option) FontWeight.Bold else FontWeight.Normal)
                 }
             }
