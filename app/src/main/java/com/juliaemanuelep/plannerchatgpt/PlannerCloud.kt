@@ -8,7 +8,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-private const val SUPABASE_URL = "https://dzikjsxgeteksicoicyu.supabase.co"
+private const val SUPABASE_URL = "https://dzjkjsxqeteksicoicyu.supabase.co"
 private const val SUPABASE_KEY = "sb_publishable_fwjWjZes-3YxswMloWxmlw_ggnPTmUq"
 private const val PREFS = "planner_supabase_session"
 
