@@ -118,6 +118,8 @@ interface PlannerTaskDao {
     suspend fun update(task: PlannerTask)
     @Query("DELETE FROM tasks WHERE id = :taskId")
     suspend fun delete(taskId: Long)
+    @Query("UPDATE tasks SET linkedGoalStepId = NULL WHERE linkedGoalStepId IN (SELECT id FROM goal_steps WHERE goalId = :goalId)")
+    suspend fun unlinkTasksFromGoal(goalId: Long)
 }
 
 @Dao
