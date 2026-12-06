@@ -40,6 +40,29 @@ fun FinanceScreen() {
     val recurringBills by recurringDao.observeBills().collectAsState(initial = emptyList())
     val budgets by budgetDao.observeBudgets().collectAsState(initial = emptyList())
     val entries by dao.observeEntries().collectAsState(initial = emptyList())
+    val currentDate = LocalDate.now()
+    val currentMonthKey = YearMonth.now().toString()
+    LaunchedEffect(currentDate.toString(), recurringBills) {
+        recurringBills.filter { bill ->
+            bill.active && bill.lastLaunchedMonth != currentMonthKey && currentDate.dayOfMonth >= bill.dueDay
+        }.forEach { bill ->
+            val dueDay = bill.dueDay.coerceIn(1, YearMonth.now().lengthOfMonth())
+            val dueDate = YearMonth.now().atDay(dueDay).toString()
+            val alreadyCreated = dao.allEntries().any { entry ->
+                entry.title == bill.title && entry.type == "Despesa" &&
+                    entry.category == bill.category && entry.date == dueDate &&
+                    entry.note.contains("Conta recorrente")
+            }
+            if (!alreadyCreated) {
+                dao.insert(PlannerFinanceEntry(
+                    title = bill.title, amountCents = bill.amountCents,
+                    type = "Despesa", category = bill.category, date = dueDate,
+                    note = "Conta recorrente (lançamento automático)"
+                ))
+            }
+            recurringDao.update(bill.copy(lastLaunchedMonth = currentMonthKey))
+        }
+    }
     val scope = rememberCoroutineScope()
     var showDialog by remember { mutableStateOf(false) }
     var editingEntry by remember { mutableStateOf<PlannerFinanceEntry?>(null) }
