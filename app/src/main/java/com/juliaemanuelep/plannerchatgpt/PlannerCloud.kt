@@ -1,6 +1,7 @@
 package com.juliaemanuelep.plannerchatgpt
 
 import android.content.Context
+import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -52,10 +53,26 @@ object PlannerCloud {
         prefs(context).edit().clear().apply()
     }
 
+    suspend fun completeEmailConfirmation(context: Context, callback: Uri): PlannerCloudSession =
+        withContext(Dispatchers.IO) {
+            val fragment = callback.fragment ?: error("O link não trouxe os dados de confirmação.")
+            val values = Uri.parse("https://callback.local/?$fragment")
+            val access = values.getQueryParameter("access_token")
+                ?: error("Token de confirmação não encontrado no link.")
+            val refresh = values.getQueryParameter("refresh_token")
+                ?: error("Token de renovação não encontrado no link.")
+            val userJson = request("GET", "/auth/v1/user", null, access)
+            val sessionJson = JSONObject()
+                .put("access_token", access)
+                .put("refresh_token", refresh)
+                .put("user", JSONObject(userJson))
+            saveSession(context, sessionJson)
+        }
+
     suspend fun signUp(context: Context, email: String, password: String): String =
         withContext(Dispatchers.IO) {
             val response = request(
-                "POST", "/auth/v1/signup",
+                "POST", "/auth/v1/signup?redirect_to=" + Uri.encode("meuplanner://auth/callback"),
                 JSONObject().put("email", email).put("password", password).toString()
             )
             val json = JSONObject(response)
