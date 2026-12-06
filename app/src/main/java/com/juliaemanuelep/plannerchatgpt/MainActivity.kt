@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -277,24 +278,25 @@ private fun PlannerApp() {
                     5 -> ReportsScreen()
                     6 -> FinanceScreen()
                     7 -> WellbeingScreen()
-                    else -> {
-                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                            InfoCard(
-                                "Área de ${tabs[selectedTab].label}",
-                                "Esta seção será desenvolvida nas próximas etapas do Meu Planner 3.0."
-                            )
-                        }
-                    }
+                    8 -> MoreScreen(
+                        onSelect = { selectedTab = it },
+                        onAssistantClick = { showAssistant = true }
+                    )
+                    else -> HomeScreen(tasks, onAssistantClick = { showAssistant = true })
                 }
             }
 
             NavigationBar(containerColor = Color.White) {
-                tabs.forEachIndexed { index, tab ->
+                val primaryTabs = listOf(0, 1, 2, 8)
+                primaryTabs.forEach { index ->
+                    val isMore = index == 8
+                    val label = if (isMore) "Mais" else tabs[index].label
+                    val icon = if (isMore) Icons.Rounded.Menu else tabs[index].icon
                     NavigationBarItem(
-                        selected = selectedTab == index,
+                        selected = if (isMore) selectedTab >= 3 else selectedTab == index,
                         onClick = { showAssistant = false; selectedTab = index },
-                        icon = { Icon(tab.icon, contentDescription = tab.label) },
-                        label = { Text(tab.label, fontSize = 10.sp) }
+                        icon = { Icon(icon, contentDescription = label) },
+                        label = { Text(label, fontSize = 11.sp) }
                     )
                 }
             }
@@ -1227,6 +1229,47 @@ private fun PriorityReportRow(label: String, count: Int, total: Int) {
 }
 
 @Composable
+@Composable
+private fun MoreScreen(onSelect: (Int) -> Unit, onAssistantClick: () -> Unit) {
+    val sections = listOf(
+        "Metas" to 3,
+        "Hábitos" to 4,
+        "Relatórios" to 5,
+        "Financeiro" to 6,
+        "Bem-estar" to 7
+    )
+    Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("Todas as áreas", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text("Acesse cada módulo do seu planejamento.", color = Muted, fontSize = 13.sp)
+        sections.forEach { (label, index) ->
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White)
+            ) {
+                TextButton(
+                    onClick = { onSelect(index) },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)
+                ) {
+                    Text(label, color = Ink, fontSize = 15.sp)
+                }
+            }
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = SoftAccent)
+        ) {
+            TextButton(onClick = onAssistantClick, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                Text("Assistente inteligente", color = Accent, fontSize = 15.sp)
+            }
+        }
+    }
+}
+
 private fun HomeScreen(tasks: List<PlannerTask>, onAssistantClick: () -> Unit) {
     val context = LocalContext.current
     val database = remember {
