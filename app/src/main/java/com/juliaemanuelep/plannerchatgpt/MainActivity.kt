@@ -1028,7 +1028,7 @@ private fun ReportsScreen() {
         Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp)) {
                 Text("Proteja seus dados", color = Ink, fontWeight = FontWeight.SemiBold)
-                Text("Exporte tarefas, agenda, metas, etapas, hábitos e histórico em um arquivo JSON.", color = Muted, fontSize = 11.sp)
+                Text("Exporte e restaure tarefas, agenda, metas, hábitos, finanças e bem-estar em um arquivo JSON.", color = Muted, fontSize = 11.sp)
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { exportLauncher.launch("meu-planner-backup.json") }, colors = ButtonDefaults.buttonColors(containerColor = Accent), modifier = Modifier.weight(1f)) { Text("Fazer backup", fontSize = 11.sp) }
@@ -1113,9 +1113,10 @@ private fun ReportsScreen() {
                     runCatching {
                         val json = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: error("Não foi possível ler o arquivo.")
                         PlannerBackup.restore(database, json)
-                    }.onSuccess {
+                    } .onSuccess { summary ->
                         scope.launch { PlannerReminders.rescheduleAll(context, database) }
-                        Toast.makeText(context, "Backup restaurado com sucesso.", Toast.LENGTH_LONG).show()
+                        val message = "Backup restaurado: ${summary.tasks} tarefas, ${summary.events} compromissos, ${summary.goals} metas, ${summary.habits} hábitos, ${summary.finance} lançamentos e ${summary.wellbeing} registros de bem-estar."
+                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                     }
                      .onFailure { Toast.makeText(context, "Falha ao restaurar: " + it.message, Toast.LENGTH_LONG).show() }
                 }
