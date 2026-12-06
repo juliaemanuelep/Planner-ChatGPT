@@ -20,7 +20,10 @@ object PlannerReminders {
     const val CHANNEL_ID = "planner_reminders"
 
     fun schedule(context: Context, id: Long, title: String, message: String, atMillis: Long) {
-        if (atMillis <= System.currentTimeMillis()) return
+        if (atMillis <= System.currentTimeMillis()) {
+            cancel(context, id)
+            return
+        }
         createChannel(context)
         val intent = Intent(context, PlannerReminderReceiver::class.java).apply {
             putExtra("title", title)
@@ -31,7 +34,9 @@ object PlannerReminders {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && alarm.canScheduleExactAlarms()) {
+            alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pending)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pending)
         } else {
             alarm.set(AlarmManager.RTC_WAKEUP, atMillis, pending)
@@ -47,14 +52,16 @@ object PlannerReminders {
             schedule(context, task.id, task.title, "Lembrete de tarefa", task.reminderAt!!)
         }
         events.filter { it.reminderMinutes > 0 }.forEach { event ->
-            val eventAt = java.time.LocalDateTime.of(
-                LocalDate.parse(event.date), LocalTime.parse(event.startTime)
-            ).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-            schedule(
-                context, 1_000_000L + event.id, event.title,
-                "Seu compromisso começa em ${event.reminderMinutes} minutos.",
-                eventAt - event.reminderMinutes * 60_000L
-            )
+            runCatching {
+                val eventAt = java.time.LocalDateTime.of(
+                    LocalDate.parse(event.date), LocalTime.parse(event.startTime)
+                ).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                schedule(
+                    context, 1_000_000L + event.id, event.title,
+                    "Seu compromisso começa em ${event.reminderMinutes} minutos.",
+                    eventAt - event.reminderMinutes * 60_000L
+                )
+            }
         }
     }
 
@@ -80,7 +87,11 @@ object PlannerReminders {
 
 class PlannerReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
+            intent.action == Intent.ACTION_MY_PACKAGE_REPLACED ||
+            intent.action == Intent.ACTION_TIME_CHANGED ||
+            intent.action == Intent.ACTION_TIMEZONE_CHANGED
+        ) {
             val pending = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
                 try {
@@ -93,13 +104,7 @@ class PlannerReminderReceiver : BroadcastReceiver() {
                             PlannerDatabase.MIGRATION_9_10, PlannerDatabase.MIGRATION_10_11,
                             PlannerDatabase.MIGRATION_11_12, PlannerDatabase.MIGRATION_12_13
                         ).enableMultiInstanceInvalidation().build()
-                    db.taskDao().allTasks().filter { !it.completed && it.reminderAt != null }.forEach { task ->
-                        PlannerReminders.schedule(context, task.id, task.title, "Lembrete de tarefa", task.reminderAt!!)
-                    }
-                    db.eventDao().allEvents().filter { it.reminderMinutes > 0 }.forEach { event ->
-                        val eventAt = java.time.LocalDateTime.of(LocalDate.parse(event.date), LocalTime.parse(event.startTime)).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-                        PlannerReminders.schedule(context, 1_000_000L + event.id, event.title, "Seu compromisso começa em ${event.reminderMinutes} minutos.", eventAt - event.reminderMinutes * 60_000L)
-                    }
+                    PlannerReminders.rescheduleAll(context, db)
                     db.close()
                 } finally {
                     pending.finish()
@@ -111,6 +116,13 @@ class PlannerReminderReceiver : BroadcastReceiver() {
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) return
+        val openAppIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val openAppPending = PendingIntent.getActivity(
+            context, 0, openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             android.app.Notification.Builder(context, PlannerReminders.CHANNEL_ID)
         } else {
@@ -119,6 +131,7 @@ class PlannerReminderReceiver : BroadcastReceiver() {
         }.setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(intent.getStringExtra("title") ?: "Meu Planner")
             .setContentText(intent.getStringExtra("message") ?: "Você tem um lembrete.")
+            .setContentIntent(openAppPending)
             .setAutoCancel(true)
             .build()
         manager.notify(System.currentTimeMillis().toInt(), notification)
