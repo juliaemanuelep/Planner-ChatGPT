@@ -43,7 +43,7 @@ A conversão preserva tarefas, datas e recorrência, compromissos com horário/d
 - **Contas fixas:** contas ativas são lançadas uma vez por mês automaticamente quando o usuário abre a área Financeiro no dia do vencimento ou depois dele. Isso é uma automação ao abrir o app, não um serviço em segundo plano quando o aplicativo está fechado.
 - **IA conversacional e sincronização em nuvem:** continuam dependendo da configuração de um backend seguro, autenticação e credenciais do projeto. Não há chaves privadas embutidas no APK.
 
-A branch de desenvolvimento é `planner-3.0-dev`; a branch `main` permanece preservada.
+O desenvolvimento do projeto será feito diretamente na branch `main`.
 
 
 ### Correção de compilação
@@ -53,7 +53,7 @@ A tela do Assistente recebe agora a ação de retorno (`onBack`) utilizada pela 
 
 A navegação inferior foi simplificada para Início, Tarefas, Agenda e Mais. A área Mais mantém acesso a Metas, Hábitos, Relatórios, Financeiro, Bem-estar e Assistente. A tela principal respeita as áreas seguras do Android e o espaço do teclado para reduzir sobreposição com os controles do sistema.
 
-O workflow `Build Meu Planner Android` também está habilitado para pull requests direcionados à `main`. A revisão está aberta como PR em rascunho: https://github.com/juliaemanuelep/Planner-ChatGPT/pull/1.
+O workflow `Build Meu Planner Android` é executado em alterações na branch `main` e também valida pull requests direcionados à `main`.
 
 ## Dependências externas ainda necessárias
 
@@ -61,4 +61,4 @@ A sincronização real entre dispositivos e a IA conversacional não podem ser a
 
 ## Testes automatizados
 
-O workflow executa `testDebugUnitTest` antes de montar o APK. Foram adicionados testes unitários para recorrência diária, dias úteis, semanal, mensal e para evitar que tarefas atrasadas gerem uma ocorrência já vencida. A validação de compilação e testes da revisão atual depende da execução do workflow no GitHub Actions.
+O workflow executa `testDebugUnitTest` antes de montar o APK. Foram adicionados testes unitários para recorrência diária, dias úteis, semanal, mensal e para evitar que tarefas atrasadas gerem uma ocorrência já vencida. A compilação e os testes unitários foram executados com sucesso no GitHub Actions no commit `68a72a4`.
