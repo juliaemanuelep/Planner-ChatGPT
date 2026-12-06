@@ -11,7 +11,7 @@ data class BackupRestoreSummary(
 )
 
 object PlannerBackup {
-    suspend fun export(database: PlannerDatabase): String {
+    suspend fun export(database: PlannerDatabase): String = database.withTransaction {
         val root = JSONObject()
         root.put("format", "meu-planner-backup")
         root.put("version", 1)
@@ -54,7 +54,7 @@ object PlannerBackup {
         val wellbeing = JSONArray()
         database.wellbeingDao().all().forEach { wellbeing.put(JSONObject().put("date",it.date).put("mood",it.mood).put("energy",it.energy).put("sleepQuality",it.sleepQuality).put("note",it.note)) }
         root.put("wellbeing", wellbeing)
-        return root.toString(2)
+        root.toString(2)
     }
 
     suspend fun restore(database: PlannerDatabase, json: String): BackupRestoreSummary {
