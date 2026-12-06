@@ -1478,7 +1478,7 @@ private fun HomeScreen(tasks: List<PlannerTask>, onAssistantClick: () -> Unit) {
         Text("MINHA ROTINA", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
         Spacer(Modifier.height(9.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
-            SummaryCard("Hábitos", "$doneHabits/${habits.size}", "feitos hoje", Modifier.weight(1f))
+            SummaryCard("Hábitos", "$doneHabits/${scheduledHabits.size}", "previstos para hoje", Modifier.weight(1f))
             SummaryCard("Metas", goals.size.toString(), "$goalProgress% das etapas", Modifier.weight(1f))
         }
         Spacer(Modifier.height(18.dp))
