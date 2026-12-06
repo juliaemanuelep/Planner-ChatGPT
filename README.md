@@ -34,4 +34,13 @@ A conversão preserva tarefas, datas e recorrência, compromissos com horário/d
 
 **Segurança:** a importação substitui os dados atuais do aplicativo. Faça um backup nativo antes de importar. Um arquivo inválido é rejeitado antes da restauração.
 
+
+
+## Recursos desta etapa
+
+- **Assistente local:** acessível pelo cartão de sugestão na tela Início; cruza tarefas, prazos, prioridades, metas e lançamentos financeiros para gerar recomendações no próprio aparelho. Não envia os dados para terceiros.
+- **Tarefas recorrentes:** ao concluir uma tarefa recorrente, a próxima ocorrência recebe a próxima data diária, de dia útil, semanal ou mensal. O aplicativo verifica se a próxima ocorrência já existe para evitar duplicações.
+- **Contas fixas:** contas ativas são lançadas uma vez por mês automaticamente quando o usuário abre a área Financeiro no dia do vencimento ou depois dele. Isso é uma automação ao abrir o app, não um serviço em segundo plano quando o aplicativo está fechado.
+- **IA conversacional e sincronização em nuvem:** continuam dependendo da configuração de um backend seguro, autenticação e credenciais do projeto. Não há chaves privadas embutidas no APK.
+
 A branch de desenvolvimento é `planner-3.0-dev`; a branch `main` permanece preservada.
