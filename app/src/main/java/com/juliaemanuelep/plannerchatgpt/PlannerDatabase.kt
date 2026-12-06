@@ -264,6 +264,7 @@ interface PlannerSavingsContributionDao {
     @Insert suspend fun insert(item: PlannerSavingsContribution)
     @Update suspend fun update(item: PlannerSavingsContribution)
     @Query("DELETE FROM finance_savings_contributions WHERE id = :id") suspend fun delete(id: Long)
+    @Query("DELETE FROM finance_savings_contributions WHERE goalId = :goalId") suspend fun deleteForGoal(goalId: Long)
     @Insert suspend fun insertAll(items: List<PlannerSavingsContribution>)
     @Query("DELETE FROM finance_savings_contributions") suspend fun clear()
 }
