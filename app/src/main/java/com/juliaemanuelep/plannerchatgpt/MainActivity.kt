@@ -738,7 +738,16 @@ private fun GoalsScreen() {
                         Column(Modifier.fillMaxWidth().padding(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                                 Checkbox(checked = step.completed, onCheckedChange = { checked ->
-                                    scope.launch { dao.updateStep(step.copy(completed = checked, completedAt = if (checked) System.currentTimeMillis() else null)) }
+                                    scope.launch {
+                                        database.withTransaction {
+                                            dao.updateStep(step.copy(completed = checked, completedAt = if (checked) System.currentTimeMillis() else null))
+                                            step.linkedTaskId?.let { linkedTaskId ->
+                                                taskDao.getTask(linkedTaskId)?.let { linkedTask ->
+                                                    taskDao.update(linkedTask.copy(completed = checked))
+                                                }
+                                            }
+                                        }
+                                    }
                                 })
                                 Column(Modifier.weight(1f)) {
                                     Text(step.title, color = if (step.completed) Muted else Ink, textDecoration = if (step.completed) TextDecoration.LineThrough else TextDecoration.None, fontWeight = FontWeight.Medium)
@@ -803,7 +812,17 @@ private fun GoalsScreen() {
         }, onSave = { value ->
             scope.launch {
                 when {
-                    editingStep != null -> dao.updateStep(editingStep!!.copy(title = value))
+                    editingStep != null -> {
+                        val currentStep = editingStep!!
+                        database.withTransaction {
+                            dao.updateStep(currentStep.copy(title = value))
+                            currentStep.linkedTaskId?.let { linkedTaskId ->
+                                taskDao.getTask(linkedTaskId)?.let { linkedTask ->
+                                    taskDao.update(linkedTask.copy(title = value))
+                                }
+                            }
+                        }
+                    }
                     editingSubarea != null -> dao.updateSubarea(editingSubarea!!.copy(title = value))
                     itemType == "Etapa" -> dao.insertStep(PlannerGoalStep(goalId = selectedGoal.id, title = value))
                     else -> dao.insertSubarea(PlannerGoalSubarea(goalId = selectedGoal.id, title = value))
