@@ -1514,6 +1514,12 @@ private fun WellbeingScreen() {
     }
     val today = LocalDate.now().toString()
     val entries by database.wellbeingDao().observeAll().collectAsState(initial = emptyList())
+    var selectedWellbeingMonth by remember { mutableStateOf(LocalDate.now().withDayOfMonth(1)) }
+    val monthKey = selectedWellbeingMonth.toString().take(7)
+    val monthEntries = entries.filter { it.date.startsWith(monthKey) }
+    val averageEnergy = monthEntries.map { it.energy }.average().takeIf { !it.isNaN() } ?: 0.0
+    val averageSleep = monthEntries.map { it.sleepQuality }.average().takeIf { !it.isNaN() } ?: 0.0
+    val frequentMood = monthEntries.groupingBy { it.mood }.eachCount().maxByOrNull { it.value }?.key ?: "—"
     val todayEntry = entries.firstOrNull { it.date == today }
     val scope = rememberCoroutineScope()
     var mood by remember { mutableStateOf("Bem") }
@@ -1567,6 +1573,26 @@ private fun WellbeingScreen() {
                 }, modifier = Modifier.fillMaxWidth()) {
                     Text(if (todayEntry == null) "Salvar registro de hoje" else "Atualizar registro de hoje")
                 }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("RESUMO DO MÊS", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { selectedWellbeingMonth = selectedWellbeingMonth.minusMonths(1) }) { Text("‹ Anterior", color = Accent) }
+            Text(selectedWellbeingMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale("pt", "BR"))), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            TextButton(onClick = { if (selectedWellbeingMonth.isBefore(LocalDate.now().withDayOfMonth(1))) selectedWellbeingMonth = selectedWellbeingMonth.plusMonths(1) }, enabled = selectedWellbeingMonth.isBefore(LocalDate.now().withDayOfMonth(1))) { Text("Próximo ›", color = Accent) }
+        }
+        if (monthEntries.isEmpty()) {
+            InfoCard("Sem registros neste mês", "Quando você registrar seu humor, energia e sono, as médias aparecerão aqui.")
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                SummaryCard("Registros", monthEntries.size.toString(), "dias acompanhados", Modifier.weight(1f))
+                SummaryCard("Energia média", String.format(java.util.Locale("pt", "BR"), "%.1f/5", averageEnergy), "no mês", Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                SummaryCard("Sono médio", String.format(java.util.Locale("pt", "BR"), "%.1f/5", averageSleep), "no mês", Modifier.weight(1f))
+                SummaryCard("Humor frequente", frequentMood, "mais registrado", Modifier.weight(1f))
             }
         }
         Spacer(Modifier.height(18.dp))
