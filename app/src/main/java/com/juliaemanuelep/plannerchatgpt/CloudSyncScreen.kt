@@ -79,7 +79,10 @@ fun CloudSyncScreen(onBack: () -> Unit) {
                                             session = PlannerCloud.signIn(context, email.trim(), password)
                                             "Login realizado. Conta: ${session?.email}"
                                         }
-                                    }.onSuccess { message = it }
+                                    }.onSuccess {
+                                            if (PlannerCloud.session(context) != null) PlannerCloudSyncScheduler.schedule(context)
+                                            message = it
+                                        }
                                         .onFailure { message = it.message ?: "Não foi possível conectar." }
                                     busy = false
                                 }
@@ -127,6 +130,7 @@ fun CloudSyncScreen(onBack: () -> Unit) {
                         Text("Restaurar backup da nuvem")
                     }
                     TextButton(onClick = {
+                        PlannerCloudSyncScheduler.cancel(context)
                         PlannerCloud.signOut(context)
                         session = null
                         message = "Sessão encerrada. Os dados locais não foram alterados."
@@ -135,6 +139,20 @@ fun CloudSyncScreen(onBack: () -> Unit) {
             }
         }
         Text(message, color = Muted, fontSize = 12.sp)
+        val syncPrefs = context.getSharedPreferences("planner_cloud_sync", android.content.Context.MODE_PRIVATE)
+        val lastResult = syncPrefs.getString("last_result", null)
+        if (session != null && lastResult != null) {
+            Text(
+                when (lastResult) {
+                    "CONFLICT" -> "Atenção: há alterações diferentes nos dois lados. Abra esta tela e toque em Sincronizar agora para resolver."
+                    "UPLOADED" -> "Última sincronização automática: alterações enviadas para a nuvem."
+                    "DOWNLOADED" -> "Última sincronização automática: dados atualizados a partir da nuvem."
+                    else -> "Última sincronização automática concluída."
+                },
+                color = if (lastResult == "CONFLICT") Color(0xFFB56A18) else Muted,
+                fontSize = 11.sp
+            )
+        }
         Text("A sincronização compara as alterações dos dois lados. Se ambos os aparelhos tiverem mudanças desde a última sincronização, nada será sobrescrito: você poderá escolher qual versão manter.", color = Muted, fontSize = 11.sp)
         TextButton(onClick = onBack) { Text("Voltar") }
     }
