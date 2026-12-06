@@ -138,7 +138,8 @@ object PlannerCloud {
             .joinToString(prefix = "[", postfix = "]")
         JSONObject.NULL -> "null"
         null -> "null"
-        else -> JSONObject.valueToString(value)
+        is String -> JSONObject.quote(value)
+        else -> value.toString()
     }
 
     fun fingerprint(json: String): String {
