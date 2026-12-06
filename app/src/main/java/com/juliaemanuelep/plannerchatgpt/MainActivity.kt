@@ -734,9 +734,12 @@ private fun GoalsScreen() {
                 item {
                     TextButton(onClick = {
                         scope.launch {
-                            dao.deleteStepsForGoal(selectedGoal.id)
-                            dao.deleteSubareasForGoal(selectedGoal.id)
-                            dao.deleteGoal(selectedGoal.id)
+                            database.withTransaction {
+                                taskDao.unlinkTasksFromGoal(selectedGoal.id)
+                                dao.deleteStepsForGoal(selectedGoal.id)
+                                dao.deleteSubareasForGoal(selectedGoal.id)
+                                dao.deleteGoal(selectedGoal.id)
+                            }
                             selectedGoalId = null
                         }
                     }) { Text("Excluir meta", color = Color(0xFFB3261E)) }
