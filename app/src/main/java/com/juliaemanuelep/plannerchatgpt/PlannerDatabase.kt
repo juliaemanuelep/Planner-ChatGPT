@@ -116,6 +116,8 @@ interface PlannerTaskDao {
     suspend fun insert(task: PlannerTask): Long
     @Update
     suspend fun update(task: PlannerTask)
+    @Query("SELECT * FROM tasks WHERE id = :taskId LIMIT 1")
+    suspend fun getTask(taskId: Long): PlannerTask?
     @Query("DELETE FROM tasks WHERE id = :taskId")
     suspend fun delete(taskId: Long)
     @Query("UPDATE tasks SET linkedGoalStepId = NULL WHERE linkedGoalStepId IN (SELECT id FROM goal_steps WHERE goalId = :goalId)")
