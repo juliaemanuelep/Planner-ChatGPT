@@ -1174,6 +1174,19 @@ private fun HomeScreen(tasks: List<PlannerTask>) {
     val completed = tasks.count { it.completed }
     val doneHabits = checks.map { it.habitId }.distinct().size
     val goalProgress = if (steps.isEmpty()) 0 else steps.count { it.completed } * 100 / steps.size
+    val overdueTasks = pending.count { task ->
+        task.dueDate.isNotBlank() && runCatching { LocalDate.parse(task.dueDate).isBefore(today) }.getOrDefault(false)
+    }
+    val highPriorityPending = pending.count { it.priority == "Alta" }
+    val remainingHabits = (habits.size - doneHabits).coerceAtLeast(0)
+    val dailyGuidance = when {
+        overdueTasks > 0 -> "Você tem $overdueTasks tarefa(s) atrasada(s). Reorganize os prazos e escolha uma para resolver primeiro."
+        highPriorityPending > 0 -> "Há $highPriorityPending tarefa(s) de alta prioridade. Comece por uma delas antes de assumir novas atividades."
+        remainingHabits > 0 && habits.isNotEmpty() -> "Ainda faltam $remainingHabits hábito(s) para concluir a rotina de hoje. Reserve alguns minutos para eles."
+        pending.isNotEmpty() -> "Escolha uma tarefa pendente e avance nela por 20 minutos, sem dividir sua atenção."
+        goals.isNotEmpty() && goalProgress < 100 -> "Suas metas estão em andamento. Transforme a próxima etapa em uma pequena ação de hoje."
+        else -> "Sua rotina está em dia. Use alguns minutos para planejar as prioridades de amanhã."
+    }
     val greeting = when (java.time.LocalTime.now().hour) {
         in 5..11 -> "Bom dia!"
         in 12..17 -> "Boa tarde!"
@@ -1193,6 +1206,14 @@ private fun HomeScreen(tasks: List<PlannerTask>) {
                     DashboardMetric("Concluídas", completed.toString(), Modifier.weight(1f))
                     DashboardMetric("Compromissos", events.size.toString(), Modifier.weight(1f))
                 }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(15.dp)) {
+                Text("SUGESTÃO PARA HOJE", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                Spacer(Modifier.height(5.dp))
+                Text(dailyGuidance, color = Ink, fontSize = 12.sp, lineHeight = 18.sp)
             }
         }
         Spacer(Modifier.height(18.dp))
