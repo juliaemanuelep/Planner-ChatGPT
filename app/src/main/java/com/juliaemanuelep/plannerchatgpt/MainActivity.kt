@@ -1001,8 +1001,14 @@ private fun ReportsScreen() {
     val taskRate = if (tasks.isEmpty()) 0 else completedTasks * 100 / tasks.size
     val completedSteps = steps.count { it.completed }
     val goalRate = if (steps.isEmpty()) 0 else completedSteps * 100 / steps.size
-    val completedHabits = checks.size
-    val possibleHabitChecks = habits.size * selectedReportMonth.lengthOfMonth()
+    val reportThroughDate = if (selectedReportMonth.year == LocalDate.now().year && selectedReportMonth.month == LocalDate.now().month) LocalDate.now() else monthEnd
+    val monthHabitChecks = checks.filter { check ->
+        val checkDate = runCatching { LocalDate.parse(check.date) }.getOrNull()
+        checkDate != null && !checkDate.isAfter(reportThroughDate) &&
+            habits.any { it.id == check.habitId && isHabitScheduledOn(it, checkDate) }
+    }.distinctBy { it.habitId to it.date }
+    val completedHabits = monthHabitChecks.size
+    val possibleHabitChecks = habits.sumOf { expectedHabitOccurrences(it, monthStart, reportThroughDate) }
     val habitRate = if (possibleHabitChecks == 0) 0 else (completedHabits * 100 / possibleHabitChecks).coerceAtMost(100)
     val reportTasks = when (taskReportFilter) {
         "Concluídas" -> tasks.filter { it.completed }
@@ -1036,8 +1042,8 @@ private fun ReportsScreen() {
         }
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
-            SummaryCard("Tarefas", completedTasks.toString(), "concluídas", Modifier.weight(1f))
-            SummaryCard("Pendentes", pendingTasks.toString(), "em aberto", Modifier.weight(1f))
+            SummaryCard("Tarefas", completedTasks.toString(), "concluídas no total", Modifier.weight(1f))
+            SummaryCard("Pendentes", pendingTasks.toString(), "em aberto no total", Modifier.weight(1f))
         }
         Spacer(Modifier.height(9.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1090,7 +1096,7 @@ private fun ReportsScreen() {
             }
         }
         Spacer(Modifier.height(14.dp))
-        Text("Os indicadores são calculados com os dados salvos neste aparelho. A taxa de hábitos considera os dias transcorridos do mês e não substitui a frequência individual configurada.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+        Text("Tarefas e metas mostram o acumulado geral. Compromissos e constância dos hábitos consideram o mês selecionado; no mês atual, a taxa de hábitos considera até hoje e respeita os dias programados de cada hábito. Os dados ficam salvos neste aparelho.", color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
     }
     if (restoreUri != null) {
         AlertDialog(
