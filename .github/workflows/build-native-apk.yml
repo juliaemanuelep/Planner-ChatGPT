@@ -2,7 +2,7 @@ name: Build Meu Planner Android
 
 on:
   push:
-    branches: [main]
+    branches: [main, planner-3.0-dev]
   workflow_dispatch:
 
 permissions:
