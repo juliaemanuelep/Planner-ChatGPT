@@ -978,6 +978,7 @@ private fun ReportsScreen() {
     val eventDao = database.eventDao()
     val scope = rememberCoroutineScope()
     var restoreUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var legacyImportUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var taskReportFilter by remember { mutableStateOf("Pendentes") }
     var selectedReportMonth by remember { mutableStateOf(LocalDate.now().withDayOfMonth(1)) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -990,6 +991,7 @@ private fun ReportsScreen() {
         }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> restoreUri = uri }
+    val legacyImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> legacyImportUri = uri }
     val tasks by taskDao.observeAll().collectAsState(initial = emptyList())
     val goals by goalDao.observeGoals().collectAsState(initial = emptyList())
     val steps by goalDao.observeAllSteps().collectAsState(initial = emptyList())
@@ -1034,6 +1036,8 @@ private fun ReportsScreen() {
                     Button(onClick = { exportLauncher.launch("meu-planner-backup.json") }, colors = ButtonDefaults.buttonColors(containerColor = Accent), modifier = Modifier.weight(1f)) { Text("Fazer backup", fontSize = 11.sp) }
                     TextButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/*")) }, modifier = Modifier.weight(1f)) { Text("Restaurar", fontSize = 11.sp) }
                 }
+                Spacer(Modifier.height(7.dp))
+                TextButton(onClick = { legacyImportLauncher.launch(arrayOf("application/json", "text/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Importar dados do Planner 2.0") }
             }
         }
         Spacer(Modifier.height(18.dp))
@@ -1122,6 +1126,34 @@ private fun ReportsScreen() {
                 }
             }) { Text("Restaurar dados") } },
             dismissButton = { TextButton(onClick = { restoreUri = null }) { Text("Cancelar") } },
+            containerColor = Color.White
+        )
+    }
+    if (legacyImportUri != null) {
+        AlertDialog(
+            onDismissRequest = { legacyImportUri = null },
+            title = { Text("Importar dados do Planner 2.0?", color = Ink) },
+            text = { Text("Os dados do arquivo serão convertidos e substituirão os dados atuais deste aparelho. A conversão é validada antes da restauração. Faça um backup atual antes de continuar.", color = Muted) },
+            confirmButton = { TextButton(onClick = {
+                val uri = legacyImportUri
+                legacyImportUri = null
+                if (uri != null) scope.launch {
+                    runCatching {
+                        val source = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: error("Não foi possível ler o arquivo.")
+                        val converted = PlannerV2Migration.convertToNativeBackup(source)
+                        val restored = PlannerBackup.restore(database, converted.first)
+                        Pair(converted.second, restored)
+                    }.onSuccess { result ->
+                        PlannerReminders.rescheduleAll(context, database)
+                        val summary = result.first
+                        val message = "Importação concluída: ${summary.tasks} tarefas, ${summary.goals} metas, ${summary.habits} hábitos, ${summary.transactions} lançamentos, ${summary.bills} contas, ${summary.investments} investimentos e ${summary.wellbeingEntries} registros de bem-estar."
+                        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                    }.onFailure { error ->
+                        Toast.makeText(context, "Falha ao importar Planner 2.0: " + error.message, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }) { Text("Importar e substituir") } },
+            dismissButton = { TextButton(onClick = { legacyImportUri = null }) { Text("Cancelar") } },
             containerColor = Color.White
         )
     }
