@@ -76,8 +76,17 @@ object PlannerCloud {
             saveSession(context, JSONObject(response))
         }
 
+    private suspend fun validSession(context: Context): PlannerCloudSession = withContext(Dispatchers.IO) {
+        val current = session(context) ?: error("Entre na sua conta antes de sincronizar.")
+        val refreshed = request(
+            "POST", "/auth/v1/token?grant_type=refresh_token",
+            JSONObject().put("refresh_token", current.refreshToken).toString()
+        )
+        saveSession(context, JSONObject(refreshed))
+    }
+
     suspend fun upload(context: Context, backupJson: String) = withContext(Dispatchers.IO) {
-        val session = session(context) ?: error("Entre na sua conta antes de sincronizar.")
+        val session = validSession(context)
         val row = JSONObject()
             .put("user_id", session.userId)
             .put("payload", JSONObject(backupJson))
@@ -91,7 +100,7 @@ object PlannerCloud {
     }
 
     suspend fun download(context: Context): String = withContext(Dispatchers.IO) {
-        val session = session(context) ?: error("Entre na sua conta antes de restaurar.")
+        val session = validSession(context)
         val path = "/rest/v1/planner_backups?select=payload&user_id=eq.${session.userId}"
         val result = request("GET", path, null, session.accessToken)
         val rows = JSONArray(result)
