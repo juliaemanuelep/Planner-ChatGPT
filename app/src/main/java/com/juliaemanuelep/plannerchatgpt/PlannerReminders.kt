@@ -120,7 +120,7 @@ class PlannerReminderReceiver : BroadcastReceiver() {
             .setContentTitle(intent.getStringExtra("title") ?: "Meu Planner")
             .setContentText(intent.getStringExtra("message") ?: "Você tem um lembrete.")
             .setAutoCancel(true)
-            .enableMultiInstanceInvalidation().build()
+            .build()
         manager.notify(System.currentTimeMillis().toInt(), notification)
     }
 }
