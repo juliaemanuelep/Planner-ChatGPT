@@ -725,6 +725,7 @@ private fun HabitsScreen() {
     val scope = rememberCoroutineScope()
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var showAdd by remember { mutableStateOf(false) }
+    var editingHabit by remember { mutableStateOf<PlannerHabit?>(null) }
     var historyHabitId by remember { mutableStateOf<Long?>(null) }
     val monthStart = selectedDate.withDayOfMonth(1)
     val monthEnd = selectedDate.withDayOfMonth(selectedDate.lengthOfMonth())
@@ -740,7 +741,7 @@ private fun HabitsScreen() {
                 Text("Sua constância", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 Text("${habits.size} hábitos cadastrados", color = Muted, fontSize = 12.sp)
             }
-            FloatingActionButton(onClick = { showAdd = true }, containerColor = Accent, contentColor = Color.White) {
+            FloatingActionButton(onClick = { editingHabit = null; showAdd = true }, containerColor = Accent, contentColor = Color.White) {
                 Icon(Icons.Rounded.Add, contentDescription = "Novo hábito")
             }
         }
@@ -806,6 +807,9 @@ private fun HabitsScreen() {
                                     Text(habit.title, color = Ink, fontWeight = FontWeight.SemiBold)
                                     Text("${habit.area} • ${habit.frequency}", color = Muted, fontSize = 10.sp)
                                 }
+                                IconButton(onClick = { editingHabit = habit; showAdd = true }) {
+                                    Icon(Icons.Rounded.Edit, contentDescription = "Editar hábito", tint = Accent)
+                                }
                                 IconButton(onClick = {
                                     scope.launch { dao.deleteChecks(habit.id); dao.deleteHabit(habit.id) }
                                 }) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "Excluir hábito", tint = Muted) }
@@ -825,9 +829,14 @@ private fun HabitsScreen() {
         }
     }
     if (showAdd) {
-        AddHabitDialog(onDismiss = { showAdd = false }, onSave = { title, frequency, area, custom ->
-            scope.launch { dao.insertHabit(PlannerHabit(title = title, frequency = frequency, area = area, customDays = custom)) }
+        AddHabitDialog(initialHabit = editingHabit, onDismiss = { showAdd = false; editingHabit = null }, onSave = { title, frequency, area, custom ->
+            scope.launch {
+                val current = editingHabit
+                if (current == null) dao.insertHabit(PlannerHabit(title = title, frequency = frequency, area = area, customDays = custom))
+                else dao.updateHabit(current.copy(title = title, frequency = frequency, area = area, customDays = custom))
+            }
             showAdd = false
+            editingHabit = null
         })
     }
     if (historyHabitId != null) {
@@ -853,16 +862,16 @@ private fun HabitsScreen() {
 }
 
 @Composable
-private fun AddHabitDialog(onDismiss: () -> Unit, onSave: (String, String, String, String) -> Unit) {
-    var title by remember { mutableStateOf("") }
-    var frequency by remember { mutableStateOf("Todos os dias") }
-    var area by remember { mutableStateOf("Pessoal") }
-    var customDays by remember { mutableStateOf("") }
+private fun AddHabitDialog(initialHabit: PlannerHabit? = null, onDismiss: () -> Unit, onSave: (String, String, String, String) -> Unit) {
+    var title by remember(initialHabit?.id) { mutableStateOf(initialHabit?.title ?: "") }
+    var frequency by remember(initialHabit?.id) { mutableStateOf(initialHabit?.frequency ?: "Todos os dias") }
+    var area by remember(initialHabit?.id) { mutableStateOf(initialHabit?.area ?: "Pessoal") }
+    var customDays by remember(initialHabit?.id) { mutableStateOf(initialHabit?.customDays ?: "") }
     val frequencies = listOf("Todos os dias", "Dias úteis", "3 vezes/semana", "5 vezes/semana", "1 vez/semana", "Personalizada")
     val areas = listOf("Pessoal", "Saúde", "Trabalho", "Estudos", "Financeiro", "Casa", "Bem-estar")
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Novo hábito", color = Ink, fontWeight = FontWeight.Bold) },
+        title = { Text(if (initialHabit == null) "Novo hábito" else "Editar hábito", color = Ink, fontWeight = FontWeight.Bold) },
         text = {
             Column(modifier = Modifier.height(430.dp).verticalScroll(rememberScrollState())) {
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Nome do hábito") }, singleLine = true)
@@ -887,7 +896,7 @@ private fun AddHabitDialog(onDismiss: () -> Unit, onSave: (String, String, Strin
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { if (title.isNotBlank()) onSave(title.trim(), frequency, area, customDays.trim()) }, enabled = title.isNotBlank()) { Text("Salvar") } },
+        confirmButton = { TextButton(onClick = { if (title.isNotBlank()) onSave(title.trim(), frequency, area, customDays.trim()) }, enabled = title.isNotBlank()) { Text(if (initialHabit == null) "Salvar" else "Salvar alterações") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
         containerColor = Color.White
     )
