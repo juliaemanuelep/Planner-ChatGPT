@@ -44,3 +44,7 @@ A conversão preserva tarefas, datas e recorrência, compromissos com horário/d
 - **IA conversacional e sincronização em nuvem:** continuam dependendo da configuração de um backend seguro, autenticação e credenciais do projeto. Não há chaves privadas embutidas no APK.
 
 A branch de desenvolvimento é `planner-3.0-dev`; a branch `main` permanece preservada.
+
+
+### Correção de compilação
+A tela do Assistente recebe agora a ação de retorno (`onBack`) utilizada pela navegação principal. A compilação deve ser validada novamente após esta correção.
