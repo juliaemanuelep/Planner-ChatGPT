@@ -70,8 +70,11 @@ fun CloudSyncScreen(onBack: () -> Unit) {
                                 busy = true
                                 scope.launch {
                                     runCatching {
-                                        if (createAccount) PlannerCloud.signUp(context, email.trim(), password)
-                                        else {
+                                        if (createAccount) {
+                                            val result = PlannerCloud.signUp(context, email.trim(), password)
+                                            session = PlannerCloud.session(context)
+                                            result
+                                        } else {
                                             session = PlannerCloud.signIn(context, email.trim(), password)
                                             "Login realizado. Conta: ${session?.email}"
                                         }
