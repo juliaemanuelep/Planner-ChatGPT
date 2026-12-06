@@ -106,32 +106,24 @@ private fun habitWeekdays(habit: PlannerHabit): Set<Int> {
 }
 
 private fun isHabitScheduledOn(habit: PlannerHabit, date: LocalDate): Boolean {
+    val day = date.dayOfWeek.value
     val selectedDays = habitWeekdays(habit)
     return when (habit.frequency) {
         "Todos os dias" -> true
-        "Dias úteis" -> date.dayOfWeek.value <= 5
-        "3 vezes/semana", "5 vezes/semana", "1 vez/semana", "Personalizada" ->
-            if (selectedDays.isNotEmpty()) date.dayOfWeek.value in selectedDays else true
+        "Dias úteis" -> day <= 5
+        "3 vezes/semana" -> if (selectedDays.isNotEmpty()) day in selectedDays else day in setOf(1, 3, 5)
+        "5 vezes/semana" -> if (selectedDays.isNotEmpty()) day in selectedDays else day <= 5
+        "1 vez/semana" -> if (selectedDays.isNotEmpty()) day in selectedDays else day == 1
+        "Personalizada" -> selectedDays.isEmpty() || day in selectedDays
         else -> true
     }
 }
 
 private fun expectedHabitOccurrences(habit: PlannerHabit, monthStart: LocalDate, throughDate: LocalDate): Int {
     if (throughDate.isBefore(monthStart)) return 0
-    val days = (1..throughDate.dayOfMonth).map { monthStart.withDayOfMonth(it) }
-    return when (habit.frequency) {
-        "Todos os dias" -> days.size
-        "Dias úteis" -> days.count { it.dayOfWeek.value <= 5 }
-        "3 vezes/semana", "5 vezes/semana", "1 vez/semana", "Personalizada" ->
-            if (habitWeekdays(habit).isNotEmpty()) days.count { isHabitScheduledOn(habit, it) }
-            else when (habit.frequency) {
-                "3 vezes/semana" -> kotlin.math.ceil(days.size * 3.0 / 7.0).toInt()
-                "5 vezes/semana" -> kotlin.math.ceil(days.size * 5.0 / 7.0).toInt()
-                "1 vez/semana" -> kotlin.math.ceil(days.size / 7.0).toInt()
-                else -> days.size
-            }
-        else -> days.size
-    }
+    return (1..throughDate.dayOfMonth)
+        .map { monthStart.withDayOfMonth(it) }
+        .count { isHabitScheduledOn(habit, it) }
 }
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
