@@ -1226,15 +1226,28 @@ private fun HomeScreen(tasks: List<PlannerTask>) {
         Spacer(Modifier.height(18.dp))
         Text("TAREFAS PRIORITÁRIAS", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
         Spacer(Modifier.height(8.dp))
-        val priorityTasks = pending.sortedBy { when (it.priority) { "Alta" -> 0; "Média" -> 1; else -> 2 } }.take(4)
+        val priorityTasks = pending.sortedWith(
+            compareBy<PlannerTask> {
+                if (it.dueDate.isNotBlank() && runCatching { LocalDate.parse(it.dueDate).isBefore(today) }.getOrDefault(false)) 0 else 1
+            }.thenBy { if (it.dueDate.isBlank()) "9999-12-31" else it.dueDate }
+                .thenBy { when (it.priority) { "Alta" -> 0; "Média" -> 1; else -> 2 } }
+        ).take(4)
         if (priorityTasks.isEmpty()) {
             InfoCard("Tudo em dia!", "Você não tem tarefas pendentes. Aproveite para planejar os próximos passos.")
         } else {
             priorityTasks.forEach { task ->
+                val isOverdue = task.dueDate.isNotBlank() && runCatching { LocalDate.parse(task.dueDate).isBefore(today) }.getOrDefault(false)
+                val dueLabel = task.dueDate.takeIf { it.isNotBlank() }?.let {
+                    runCatching { LocalDate.parse(it).format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) }.getOrDefault(it)
+                }
                 Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(13.dp)) {
                         Text(task.title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        Text("Prioridade ${task.priority}", color = if (task.priority == "Alta") Accent else Muted, fontSize = 10.sp)
+                        Text(
+                            (if (isOverdue) "ATRASADA • " else "") + "Prioridade ${task.priority}" + (dueLabel?.let { " • Prazo: $it" } ?: ""),
+                            color = if (isOverdue || task.priority == "Alta") Color(0xFFB3261E) else Muted,
+                            fontSize = 10.sp
+                        )
                     }
                 }
                 Spacer(Modifier.height(7.dp))
