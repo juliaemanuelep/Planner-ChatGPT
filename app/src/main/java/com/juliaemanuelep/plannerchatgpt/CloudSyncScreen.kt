@@ -53,6 +53,7 @@ fun CloudSyncScreen(onBack: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("Os dados continuam salvos localmente. Entre para usar o backup na nuvem.") }
     var confirmRestore by remember { mutableStateOf(false) }
+    var confirmConflict by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Sincronização em nuvem", color = Ink, fontWeight = FontWeight.Bold, fontSize = 19.sp)
@@ -94,12 +95,34 @@ fun CloudSyncScreen(onBack: () -> Unit) {
                     Button(enabled = !busy, onClick = {
                         busy = true
                         scope.launch {
-                            runCatching { PlannerCloud.upload(context, PlannerBackup.export(database)) }
-                                .onSuccess { message = "Backup enviado para a nuvem com sucesso." }
+                            runCatching {
+                                val json = PlannerBackup.export(database)
+                                PlannerCloud.upload(context, json)
+                                PlannerCloud.rememberSynced(context, json)
+                            }.onSuccess { message = "Backup enviado e ponto de sincronização atualizado." }
                                 .onFailure { message = it.message ?: "Falha ao enviar backup." }
                             busy = false
                         }
                     }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Enviando..." else "Enviar backup para a nuvem") }
+                    Button(enabled = !busy, onClick = {
+                        busy = true
+                        scope.launch {
+                            runCatching { PlannerCloud.syncSafely(context, database) }
+                                .onSuccess { result ->
+                                    when (result) {
+                                        "UPLOADED" -> message = "Alterações deste aparelho enviadas para a nuvem."
+                                        "DOWNLOADED" -> {
+                                            PlannerReminders.rescheduleAll(context, database)
+                                            message = "Alterações mais recentes da nuvem baixadas para este aparelho."
+                                        }
+                                        "CONFLICT" -> confirmConflict = true
+                                        else -> message = "Tudo sincronizado. Não há alterações pendentes."
+                                    }
+                                }
+                                .onFailure { message = it.message ?: "Não foi possível sincronizar." }
+                            busy = false
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Sincronizando..." else "Sincronizar agora") }
                     Button(enabled = !busy, onClick = { confirmRestore = true }, modifier = Modifier.fillMaxWidth()) {
                         Text("Restaurar backup da nuvem")
                     }
@@ -112,8 +135,46 @@ fun CloudSyncScreen(onBack: () -> Unit) {
             }
         }
         Text(message, color = Muted, fontSize = 12.sp)
-        Text("A restauração substitui os dados locais. Faça um backup antes de confirmar. A sincronização é manual nesta versão.", color = Muted, fontSize = 11.sp)
+        Text("A sincronização compara as alterações dos dois lados. Se ambos os aparelhos tiverem mudanças desde a última sincronização, nada será sobrescrito: você poderá escolher qual versão manter.", color = Muted, fontSize = 11.sp)
         TextButton(onClick = onBack) { Text("Voltar") }
+    }
+
+    if (confirmConflict) {
+        AlertDialog(
+            onDismissRequest = { confirmConflict = false },
+            title = { Text("Conflito de sincronização") },
+            text = { Text("Este aparelho e a nuvem têm alterações diferentes desde a última sincronização. Escolha qual versão deseja manter. A outra versão será substituída.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmConflict = false
+                    busy = true
+                    scope.launch {
+                        runCatching { PlannerCloud.chooseLocal(context, database) }
+                            .onSuccess { message = "A versão deste aparelho foi enviada e mantida na nuvem." }
+                            .onFailure { message = it.message ?: "Não foi possível manter os dados locais." }
+                        busy = false
+                    }
+                }) { Text("Manter deste aparelho") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        confirmConflict = false
+                        busy = true
+                        scope.launch {
+                            runCatching { PlannerCloud.chooseRemote(context, database) }
+                                .onSuccess {
+                                    PlannerReminders.rescheduleAll(context, database)
+                                    message = "A versão da nuvem foi restaurada neste aparelho."
+                                }
+                                .onFailure { message = it.message ?: "Não foi possível restaurar a nuvem." }
+                            busy = false
+                        }
+                    }) { Text("Manter nuvem") }
+                    TextButton(onClick = { confirmConflict = false }) { Text("Cancelar") }
+                }
+            }
+        )
     }
 
     if (confirmRestore) {
@@ -128,7 +189,9 @@ fun CloudSyncScreen(onBack: () -> Unit) {
                     scope.launch {
                         runCatching {
                             val json = PlannerCloud.download(context)
-                            PlannerBackup.restore(database, json)
+                            val summary = PlannerBackup.restore(database, json)
+                            PlannerCloud.rememberSynced(context, json)
+                            summary
                         }.onSuccess {
                             PlannerReminders.rescheduleAll(context, database)
                             message = "Backup restaurado. Tarefas: ${it.tasks}, metas: ${it.goals}, hábitos: ${it.habits}."
