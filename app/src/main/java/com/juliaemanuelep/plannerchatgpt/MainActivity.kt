@@ -830,6 +830,7 @@ private fun HabitsScreen() {
     val monthEnd = selectedDate.withDayOfMonth(selectedDate.lengthOfMonth())
     val habits by dao.observeHabits().collectAsState(initial = emptyList())
     val checks by dao.observeChecks(monthStart.toString(), monthEnd.toString()).collectAsState(initial = emptyList())
+    val allChecks by dao.observeAllChecks().collectAsState(initial = emptyList())
     val history by (historyHabitId?.let { dao.observeHistory(it) } ?: kotlinx.coroutines.flow.flowOf(emptyList()))
         .collectAsState(initial = emptyList())
     val dateFormatter = DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale("pt", "BR"))
@@ -899,7 +900,7 @@ private fun HabitsScreen() {
                         var scanned = 0
                         while (scanned < 366 && count < 366) {
                             if (isHabitScheduledOn(habit, cursor)) {
-                                if (checks.any { it.habitId == habit.id && it.date == cursor.toString() }) count++ else break
+                                if (allChecks.any { it.habitId == habit.id && it.date == cursor.toString() }) count++ else break
                             }
                             cursor = cursor.minusDays(1)
                             scanned++
