@@ -44,7 +44,7 @@ fun FinanceScreen() {
     val currentMonthKey = YearMonth.now().toString()
     LaunchedEffect(currentDate.toString(), recurringBills) {
         recurringBills.filter { bill ->
-            bill.active && bill.lastLaunchedMonth != currentMonthKey && currentDate.dayOfMonth >= bill.dueDay
+            bill.active && bill.lastLaunchedMonth != currentMonthKey && currentDate.dayOfMonth >= bill.dueDay.coerceIn(1, YearMonth.now().lengthOfMonth())
         }.forEach { bill ->
             val dueDay = bill.dueDay.coerceIn(1, YearMonth.now().lengthOfMonth())
             val dueDate = YearMonth.now().atDay(dueDay).toString()
