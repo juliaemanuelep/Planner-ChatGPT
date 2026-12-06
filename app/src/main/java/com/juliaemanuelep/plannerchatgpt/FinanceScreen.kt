@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.room.Room
+import androidx.room.withTransaction
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.time.LocalDate
@@ -226,7 +227,14 @@ fun FinanceScreen() {
                         Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                             TextButton(onClick = { contributionGoal = goal }) { Text("Adicionar valor", color = Accent, fontSize = 11.sp) }
                             TextButton(onClick = { editingSavingsGoal = goal; showSavingsDialog = true }) { Text("Editar", color = Accent, fontSize = 11.sp) }
-                            TextButton(onClick = { scope.launch { savingsDao.delete(goal.id) } }) { Text("Excluir", color = Muted, fontSize = 11.sp) }
+                            TextButton(onClick = {
+                                scope.launch {
+                                    db.withTransaction {
+                                        contributionDao.deleteForGoal(goal.id)
+                                        savingsDao.delete(goal.id)
+                                    }
+                                }
+                            }) { Text("Excluir", color = Muted, fontSize = 11.sp) }
                         }
                     }
                 }
