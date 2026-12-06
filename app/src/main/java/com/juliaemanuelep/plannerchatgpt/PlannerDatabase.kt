@@ -328,8 +328,14 @@ abstract class PlannerDatabase : RoomDatabase() {
     abstract fun recurringBillDao(): PlannerRecurringBillDao
     abstract fun savingsGoalDao(): PlannerSavingsGoalDao
     abstract fun savingsContributionDao(): PlannerSavingsContributionDao
+    abstract fun wellbeingDao(): PlannerWellbeingDao
 
     companion object {
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS wellbeing_entries (date TEXT NOT NULL PRIMARY KEY, mood TEXT NOT NULL, energy INTEGER NOT NULL, sleepQuality INTEGER NOT NULL, note TEXT NOT NULL)")
+            }
+        }
         val MIGRATION_11_12 = object : Migration(11, 12) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE tasks ADD COLUMN dueDate TEXT NOT NULL DEFAULT ''")
