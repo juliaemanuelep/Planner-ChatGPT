@@ -1635,7 +1635,10 @@ private fun TasksScreen(
                 }
             }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 items(filteredTasks, key = { it.id }) { task ->
                     TaskItem(task, onToggle, onDelete, onEdit)
                 }
