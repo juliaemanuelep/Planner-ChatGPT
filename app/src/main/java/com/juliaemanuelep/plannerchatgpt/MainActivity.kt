@@ -81,32 +81,48 @@ val Canvas = Color(0xFFFBF8FF)
 val Accent = Color(0xFF7138C8)
 val SoftAccent = Color(0xFFF0E8FB)
 
+private fun habitWeekdays(habit: PlannerHabit): Set<Int> {
+    val aliases = mapOf(
+        "SEG" to 1, "SEGUNDA" to 1, "SEGUNDA-FEIRA" to 1,
+        "TER" to 2, "TERCA" to 2, "TERÇA" to 2, "TERCA-FEIRA" to 2, "TERÇA-FEIRA" to 2,
+        "QUA" to 3, "QUARTA" to 3, "QUARTA-FEIRA" to 3,
+        "QUI" to 4, "QUINTA" to 4, "QUINTA-FEIRA" to 4,
+        "SEX" to 5, "SEXTA" to 5, "SEXTA-FEIRA" to 5,
+        "SAB" to 6, "SÁB" to 6, "SABADO" to 6, "SÁBADO" to 6,
+        "DOM" to 7, "DOMINGO" to 7
+    )
+    return habit.customDays.split(",", ";", "/").map { it.trim().uppercase() }
+        .mapNotNull { aliases[it] }.toSet()
+}
+
 private fun isHabitScheduledOn(habit: PlannerHabit, date: LocalDate): Boolean {
+    val selectedDays = habitWeekdays(habit)
     return when (habit.frequency) {
         "Todos os dias" -> true
         "Dias úteis" -> date.dayOfWeek.value <= 5
-        "3 vezes/semana", "5 vezes/semana", "1 vez/semana" -> true
-        "Personalizada" -> {
-            val aliases = mapOf("SEG" to 1, "SEGUNDA" to 1, "SEGUNDA-FEIRA" to 1, "TER" to 2, "TERCA" to 2, "TERÇA" to 2, "TERCA-FEIRA" to 2, "TERÇA-FEIRA" to 2, "QUA" to 3, "QUARTA" to 3, "QUARTA-FEIRA" to 3, "QUI" to 4, "QUINTA" to 4, "QUINTA-FEIRA" to 4, "SEX" to 5, "SEXTA" to 5, "SEXTA-FEIRA" to 5, "SAB" to 6, "SÁB" to 6, "SABADO" to 6, "SÁBADO" to 6, "DOM" to 7, "DOMINGO" to 7)
-            habit.customDays.split(",", ";", "/").map { it.trim().uppercase() }.mapNotNull { aliases[it] }.contains(date.dayOfWeek.value)
-        }
+        "3 vezes/semana", "5 vezes/semana", "1 vez/semana", "Personalizada" ->
+            if (selectedDays.isNotEmpty()) date.dayOfWeek.value in selectedDays else true
         else -> true
     }
 }
+
 private fun expectedHabitOccurrences(habit: PlannerHabit, monthStart: LocalDate, throughDate: LocalDate): Int {
     if (throughDate.isBefore(monthStart)) return 0
     val days = (1..throughDate.dayOfMonth).map { monthStart.withDayOfMonth(it) }
     return when (habit.frequency) {
         "Todos os dias" -> days.size
         "Dias úteis" -> days.count { it.dayOfWeek.value <= 5 }
-        "3 vezes/semana" -> kotlin.math.ceil(days.size * 3.0 / 7.0).toInt()
-        "5 vezes/semana" -> kotlin.math.ceil(days.size * 5.0 / 7.0).toInt()
-        "1 vez/semana" -> kotlin.math.ceil(days.size / 7.0).toInt()
-        "Personalizada" -> days.count { isHabitScheduledOn(habit, it) }
+        "3 vezes/semana", "5 vezes/semana", "1 vez/semana", "Personalizada" ->
+            if (habitWeekdays(habit).isNotEmpty()) days.count { isHabitScheduledOn(habit, it) }
+            else when (habit.frequency) {
+                "3 vezes/semana" -> kotlin.math.ceil(days.size * 3.0 / 7.0).toInt()
+                "5 vezes/semana" -> kotlin.math.ceil(days.size * 5.0 / 7.0).toInt()
+                "1 vez/semana" -> kotlin.math.ceil(days.size / 7.0).toInt()
+                else -> days.size
+            }
         else -> days.size
     }
 }
-
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
