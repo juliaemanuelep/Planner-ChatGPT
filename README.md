@@ -26,4 +26,12 @@ Acesse a aba **Actions** no GitHub e abra o workflow **Build Meu Planner Android
 9. Notificações, backup e restauração
 10. Migração dos dados da versão anterior e testes
 
-A versão inicial contém a base visual e a navegação. As funcionalidades serão implementadas gradualmente.
+## Importação do Planner 2.0
+
+Na versão nativa, abra **Relatórios > Backup e segurança > Importar dados do Planner 2.0** e selecione o arquivo JSON criado pelo botão **Backup** da versão HTML antiga. O importador reconhece o formato exportado pelo Planner 2.0 (incluindo o envelope `data`), valida o conteúdo antes de substituir os dados e mostra uma confirmação explícita.
+
+A conversão preserva tarefas, datas e recorrência, compromissos com horário/duração, metas, subáreas, etapas, hábitos e registros diários, lançamentos financeiros, contas, investimentos, metas de economia e registros de bem-estar. O progresso e o histórico antigo das metas ficam registrados na descrição da meta, pois o modelo nativo atual calcula o progresso a partir das etapas. Contas e investimentos são importados como tipos próprios no livro financeiro para não serem somados como receitas ou despesas comuns.
+
+**Segurança:** a importação substitui os dados atuais do aplicativo. Faça um backup nativo antes de importar. Um arquivo inválido é rejeitado antes da restauração.
+
+A branch de desenvolvimento é `planner-3.0-dev`; a branch `main` permanece preservada.
