@@ -406,7 +406,7 @@ private fun CalendarScreen() {
                 selectedDate = when (mode) {
                     "Dia" -> selectedDate.minusDays(1)
                     "Semana" -> selectedDate.minusWeeks(1)
-                    else -> selectedDate.minusMonths(1)
+                    else -> selectedDate.withDayOfMonth(1).minusMonths(1)
                 }
             }) { Text("‹") }
             Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -422,7 +422,7 @@ private fun CalendarScreen() {
                 selectedDate = when (mode) {
                     "Dia" -> selectedDate.plusDays(1)
                     "Semana" -> selectedDate.plusWeeks(1)
-                    else -> selectedDate.plusMonths(1)
+                    else -> selectedDate.withDayOfMonth(1).plusMonths(1)
                 }
             }) { Text("›") }
         }
@@ -552,6 +552,7 @@ private fun AddEventDialog(initialEvent: PlannerEvent? = null, date: String, onD
     var time by remember(initialEvent?.id) { mutableStateOf(initialEvent?.startTime ?: "09:00") }
     var duration by remember(initialEvent?.id) { mutableStateOf((initialEvent?.durationMinutes ?: 60).toString()) }
     var reminder by remember(initialEvent?.id) { mutableStateOf((initialEvent?.reminderMinutes ?: 10).toString()) }
+    var validationMessage by remember(initialEvent?.id) { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initialEvent == null) "Novo compromisso" else "Editar compromisso", color = Ink, fontWeight = FontWeight.Bold) },
@@ -562,16 +563,27 @@ private fun AddEventDialog(initialEvent: PlannerEvent? = null, date: String, onD
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Nome do compromisso") }, singleLine = true)
                 OutlinedTextField(value = time, onValueChange = { time = it }, label = { Text("Horário (HH:mm)") }, singleLine = true)
                 OutlinedTextField(value = duration, onValueChange = { duration = it.filter(Char::isDigit) }, label = { Text("Duração em minutos") }, singleLine = true)
-                OutlinedTextField(value = reminder, onValueChange = { reminder = it.filter(Char::isDigit) }, label = { Text("Lembrete antes (minutos; 0 = nenhum)") }, singleLine = true)
+                OutlinedTextField(value = reminder, onValueChange = { reminder = it.filter(Char::isDigit); validationMessage = "" }, label = { Text("Lembrete antes (minutos; 0 = nenhum)") }, singleLine = true)
+                if (validationMessage.isNotBlank()) {
+                    Text(validationMessage, color = Color(0xFFB3261E), fontSize = 12.sp)
+                }
             }
         },
         confirmButton = {
             TextButton(onClick = {
                 val minutes = duration.toIntOrNull()
-                val validTime = runCatching { java.time.LocalTime.parse(time) }.isSuccess
-                val validDate = runCatching { LocalDate.parse(eventDate) }.isSuccess
+                val parsedTime = runCatching { java.time.LocalTime.parse(time) }.getOrNull()
+                val parsedDate = runCatching { LocalDate.parse(eventDate) }.getOrNull()
                 val reminderValue = reminder.toIntOrNull()
-                if (title.isNotBlank() && minutes != null && minutes > 0 && validTime && validDate && reminderValue != null && reminderValue >= 0) onSave(title.trim(), eventDate, time, minutes, reminderValue)
+                validationMessage = when {
+                    title.isBlank() -> "Informe o nome do compromisso."
+                    parsedDate == null -> "Data inválida. Use AAAA-MM-DD."
+                    parsedTime == null -> "Horário inválido. Use HH:mm."
+                    minutes == null || minutes !in 1..1440 -> "A duração deve ser de 1 a 1440 minutos."
+                    reminderValue == null || reminderValue !in 0..10080 -> "O lembrete deve ser de 0 a 10080 minutos."
+                    else -> ""
+                }
+                if (validationMessage.isBlank()) onSave(title.trim(), eventDate, time, minutes!!, reminderValue!!)
             }) { Text(if (initialEvent == null) "Salvar" else "Salvar alterações") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
