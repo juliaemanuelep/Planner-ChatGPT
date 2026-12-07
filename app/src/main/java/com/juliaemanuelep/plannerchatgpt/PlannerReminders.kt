@@ -46,11 +46,14 @@ object PlannerReminders {
     suspend fun rescheduleAll(context: Context, database: PlannerDatabase) {
         val tasks = database.taskDao().allTasks()
         val events = database.eventDao().allEvents()
+        val habits = database.habitDao().allHabits()
         tasks.forEach { cancel(context, it.id) }
         events.forEach { cancel(context, 1_000_000L + it.id) }
+        habits.forEach { cancel(context, 2_000_000L + it.id) }
         tasks.filter { !it.completed && it.reminderAt != null }.forEach { task ->
             schedule(context, task.id, task.title, "Lembrete de tarefa", task.reminderAt!!)
         }
+        habits.filter { it.scheduledTime.isNotBlank() }.forEach { habit -> scheduleNextHabit(context, habit, database, LocalDate.now()) }
         events.filter { it.reminderMinutes > 0 }.forEach { event ->
             runCatching {
                 val eventAt = java.time.LocalDateTime.of(
@@ -62,6 +65,32 @@ object PlannerReminders {
                     eventAt - event.reminderMinutes * 60_000L
                 )
             }
+        }
+    }
+
+
+    suspend fun scheduleNextHabit(context: Context, habit: PlannerHabit, database: PlannerDatabase, fromDate: LocalDate) {
+        cancel(context, 2_000_000L + habit.id)
+        if (habit.scheduledTime.isBlank()) return
+        val time = runCatching { LocalTime.parse(habit.scheduledTime) }.getOrNull() ?: return
+        for (offset in 0..60) {
+            val date = fromDate.plusDays(offset.toLong())
+            if (!isHabitScheduledOn(habit, date)) continue
+            if (database.habitDao().getCheck(habit.id, date.toString()) != null) continue
+            val at = date.atTime(time).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            if (at <= System.currentTimeMillis()) continue
+            val intent = Intent(context, PlannerReminderReceiver::class.java).apply {
+                putExtra("title", habit.title)
+                putExtra("message", "Está na hora do seu hábito.")
+                putExtra("habitId", habit.id)
+            }
+            val pending = PendingIntent.getBroadcast(context, (2_000_000L + habit.id).toInt(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            createChannel(context)
+            val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && alarm.canScheduleExactAlarms()) alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
+            else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
+            else alarm.set(AlarmManager.RTC_WAKEUP, at, pending)
+            return
         }
     }
 
@@ -135,5 +164,29 @@ class PlannerReminderReceiver : BroadcastReceiver() {
             .setAutoCancel(true)
             .build()
         manager.notify(System.currentTimeMillis().toInt(), notification)
+
+        val habitId = intent.getLongExtra("habitId", -1L)
+        if (habitId > 0L) {
+            val pending = goAsync()
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    val db = Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
+                        .addMigrations(
+                            PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3,
+                            PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5,
+                            PlannerDatabase.MIGRATION_5_6, PlannerDatabase.MIGRATION_6_7,
+                            PlannerDatabase.MIGRATION_7_8, PlannerDatabase.MIGRATION_8_9,
+                            PlannerDatabase.MIGRATION_9_10, PlannerDatabase.MIGRATION_10_11,
+                            PlannerDatabase.MIGRATION_11_12, PlannerDatabase.MIGRATION_12_13,
+                            PlannerDatabase.MIGRATION_13_14
+                        ).enableMultiInstanceInvalidation().build()
+                    db.habitDao().getHabit(habitId)?.let { habit ->
+                        PlannerReminders.scheduleNextHabit(context, habit, db, LocalDate.now().plusDays(1))
+                    }
+                    db.close()
+                } finally { pending.finish() }
+            }
+        }
+
     }
 }
