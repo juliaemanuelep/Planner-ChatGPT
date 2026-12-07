@@ -9,12 +9,27 @@ android {
     namespace = "com.juliaemanuelep.plannerchatgpt"
     compileSdk = 35
 
+    signingConfigs {
+        create("stable") {
+            storeFile = file(System.getenv("ANDROID_KEYSTORE_FILE") ?: error("ANDROID_KEYSTORE_FILE não configurado"))
+            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: error("ANDROID_KEYSTORE_PASSWORD não configurado")
+            keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: error("ANDROID_KEY_ALIAS não configurado")
+            keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: error("ANDROID_KEY_PASSWORD não configurado")
+        }
+    }
+
     defaultConfig {
         applicationId = "com.juliaemanuelep.plannerchatgpt"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "3.0.1"
+        versionCode = (System.getenv("APP_VERSION_CODE") ?: "3").toInt()
+        versionName = "3.0." + (System.getenv("APP_VERSION_CODE") ?: "3")
+    }
+
+    buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("stable")
+        }
     }
 
     buildFeatures { compose = true }
