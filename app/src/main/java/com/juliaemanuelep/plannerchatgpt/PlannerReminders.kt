@@ -158,9 +158,8 @@ class PlannerReminderReceiver : BroadcastReceiver() {
             return
         }
         val manager = context.getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= 33 &&
-            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) return
+        val canNotify = Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (canNotify) {
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -180,6 +179,7 @@ class PlannerReminderReceiver : BroadcastReceiver() {
             .setAutoCancel(true)
             .build()
         manager.notify(System.currentTimeMillis().toInt(), notification)
+        }
         val habitId = intent.getLongExtra("habitId", -1L)
         if (habitId > 0L) {
             val async = goAsync()
@@ -198,28 +198,7 @@ class PlannerReminderReceiver : BroadcastReceiver() {
             }
         }
 
-        val habitId = intent.getLongExtra("habitId", -1L)
-        if (habitId > 0L) {
-            val pending = goAsync()
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    val db = Room.databaseBuilder(context.applicationContext, PlannerDatabase::class.java, "meu-planner.db")
-                        .addMigrations(
-                            PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3,
-                            PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5,
-                            PlannerDatabase.MIGRATION_5_6, PlannerDatabase.MIGRATION_6_7,
-                            PlannerDatabase.MIGRATION_7_8, PlannerDatabase.MIGRATION_8_9,
-                            PlannerDatabase.MIGRATION_9_10, PlannerDatabase.MIGRATION_10_11,
-                            PlannerDatabase.MIGRATION_11_12, PlannerDatabase.MIGRATION_12_13,
-                            PlannerDatabase.MIGRATION_13_14, PlannerDatabase.MIGRATION_14_15
-                        ).enableMultiInstanceInvalidation().build()
-                    db.habitDao().getHabit(habitId)?.let { habit ->
-                        PlannerReminders.scheduleNextHabit(context, habit, db, LocalDate.now().plusDays(1))
-                    }
-                    db.close()
-                } finally { pending.finish() }
-            }
-        }
+        
 
     }
 }
