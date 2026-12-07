@@ -164,6 +164,7 @@ interface PlannerHabitDao {
     @Query("SELECT * FROM habits ORDER BY title COLLATE NOCASE")
     fun observeHabits(): Flow<List<PlannerHabit>>
     @Query("SELECT * FROM habits") suspend fun allHabits(): List<PlannerHabit>
+    @Query("SELECT * FROM habits WHERE id = :habitId LIMIT 1") suspend fun getHabit(habitId: Long): PlannerHabit?
     @Query("SELECT * FROM habit_checks") suspend fun allChecks(): List<PlannerHabitCheck>
     @Insert suspend fun insertHabits(items: List<PlannerHabit>)
     @Insert suspend fun insertChecks(items: List<PlannerHabitCheck>)
