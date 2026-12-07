@@ -1035,12 +1035,21 @@ private fun HabitsScreen() {
                     Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(17.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(13.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(checked = marked, onCheckedChange = { checked ->
-                                    scope.launch {
-                                        if (checked) dao.mark(PlannerHabitCheck(habitId = habit.id, date = selectedDate.toString()))
-                                        else dao.unmark(habit.id, selectedDate.toString())
-                                    }
-                                })
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            if (marked) dao.unmark(habit.id, selectedDate.toString())
+                                            else dao.mark(PlannerHabitCheck(habitId = habit.id, date = selectedDate.toString()))
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (marked) SoftAccent else Accent,
+                                        contentColor = if (marked) Accent else Color.White
+                                    ),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 5.dp)
+                                ) {
+                                    Text(if (marked) "Feito ✓" else "Marcar feito", fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                }
                                 Column(Modifier.weight(1f)) {
                                     Text(habit.title, color = Ink, fontWeight = FontWeight.SemiBold)
                                     Text("${habit.area} • ${habit.frequency}", color = Muted, fontSize = 10.sp)
