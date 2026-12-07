@@ -1071,6 +1071,7 @@ private fun HabitsScreen() {
                         }
                     }
                     Spacer(Modifier.height(9.dp))
+            }
         }
     }
     if (showAdd) {
