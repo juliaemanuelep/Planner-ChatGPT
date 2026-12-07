@@ -110,7 +110,7 @@ private fun habitWeekdays(habit: PlannerHabit): Set<Int> {
         .mapNotNull { aliases[it] }.toSet()
 }
 
-private fun isHabitScheduledOn(habit: PlannerHabit, date: LocalDate): Boolean {
+fun isHabitScheduledOn(habit: PlannerHabit, date: LocalDate): Boolean {
     val day = date.dayOfWeek.value
     val selectedDays = habitWeekdays(habit)
     return when (habit.frequency) {
