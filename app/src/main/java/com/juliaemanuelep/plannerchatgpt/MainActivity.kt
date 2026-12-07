@@ -1866,17 +1866,19 @@ private fun AddTaskDialog(initialTask: PlannerTask? = null, onDismiss: () -> Uni
                 OutlinedTextField(
                     value = dueDate.takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it).format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) }.getOrDefault(it) } ?: "",
                     onValueChange = {}, readOnly = true,
-                    modifier = Modifier.fillMaxWidth().clickable { showDatePicker(dueDate, false) },
+                    modifier = Modifier.fillMaxWidth(),
+                    trailingIcon = { TextButton(onClick = { showDatePicker(dueDate, false) }) { Text("Calendário", fontSize = 10.sp) } },
                     label = { Text("Prazo") }, singleLine = true,
-                    placeholder = { Text("Toque para escolher a data") }
+                    placeholder = { Text("Escolher data") }
                 )
                 if (dueDateError) Text("Escolha uma data válida.", color = Color.Red, fontSize = 11.sp)
                 OutlinedTextField(
                     value = reminderDateTime.takeIf { it.isNotBlank() }?.let { runCatching { LocalDateTime.parse(it, DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")).format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")) }.getOrDefault(it) } ?: "",
                     onValueChange = {}, readOnly = true,
-                    modifier = Modifier.fillMaxWidth().clickable { showDatePicker(reminderDateTime, true) },
+                    modifier = Modifier.fillMaxWidth(),
+                    trailingIcon = { TextButton(onClick = { showDatePicker(reminderDateTime, true) }) { Text("Data e hora", fontSize = 10.sp) } },
                     label = { Text("Lembrete") }, singleLine = true,
-                    placeholder = { Text("Toque para escolher data e horário") }
+                    placeholder = { Text("Escolher data e horário") }
                 )
                 if (reminderError) Text("Informe uma data e horário futuros no formato indicado.", color = Color.Red, fontSize = 11.sp)
                 Text("Repetição", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
