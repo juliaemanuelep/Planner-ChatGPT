@@ -278,13 +278,21 @@ private fun PlannerApp() {
                     .weight(1f)
                     .padding(horizontal = 22.dp, vertical = 24.dp)
             ) {
-                Text(
-                    text = "MEU PLANNER",
-                    color = Accent,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 2.sp
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                        Icon(Icons.Rounded.Menu, contentDescription = "Abrir menu lateral", tint = Ink)
+                    }
+                    Text(
+                        text = "MEU PLANNER",
+                        color = Accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 2.sp
+                    )
+                }
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = if (showCloudSync) "Sua conta,\nseus dados." else if (showAssistant) "Assistente\ninteligente." else if (selectedTab == 0) "Seu dia,\nmais organizado." else if (selectedTab == 8) "Mais opções" else tabs[selectedTab].label,
@@ -387,24 +395,16 @@ private fun PlannerApp() {
             }
 
             NavigationBar(containerColor = Color.White) {
-                val primaryTabs = listOf(0, 1, 2, 8)
-                primaryTabs.forEach { index ->
-                    val isMore = index == 8
-                    val label = if (isMore) "Mais" else tabs[index].label
-                    val icon = if (isMore) Icons.Rounded.Menu else tabs[index].icon
+                listOf(0, 1, 2).forEach { index ->
                     NavigationBarItem(
-                        selected = if (isMore) selectedTab >= 3 else selectedTab == index,
+                        selected = selectedTab == index && !showAssistant && !showCloudSync,
                         onClick = {
-                            if (isMore) {
-                                scope.launch { drawerState.open() }
-                            } else {
-                                showAssistant = false
-                                showCloudSync = false
-                                selectedTab = index
-                            }
+                            showAssistant = false
+                            showCloudSync = false
+                            selectedTab = index
                         },
-                        icon = { Icon(icon, contentDescription = label) },
-                        label = { Text(label, fontSize = 11.sp) }
+                        icon = { Icon(tabs[index].icon, contentDescription = tabs[index].label) },
+                        label = { Text(tabs[index].label, fontSize = 11.sp) }
                     )
                 }
             }
