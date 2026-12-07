@@ -149,7 +149,8 @@ data class PlannerHabit(
     val frequency: String,
     val area: String,
     val customDays: String = "",
-    val scheduledTime: String = ""
+    val scheduledTime: String = "",
+    val repeatIntervalMinutes: Int = 0
 )
 
 @Entity(tableName = "habit_checks", primaryKeys = ["habitId", "date"])
@@ -328,7 +329,7 @@ interface PlannerWellbeingDao {
     suspend fun clear()
 }
 
-@Database(entities = [PlannerTask::class, PlannerEvent::class, PlannerGoal::class, PlannerGoalSubarea::class, PlannerGoalStep::class, PlannerHabit::class, PlannerHabitCheck::class, PlannerFinanceEntry::class, PlannerFinanceBudget::class, PlannerRecurringBill::class, PlannerSavingsGoal::class, PlannerSavingsContribution::class, PlannerWellbeingEntry::class], version = 14, exportSchema = false)
+@Database(entities = [PlannerTask::class, PlannerEvent::class, PlannerGoal::class, PlannerGoalSubarea::class, PlannerGoalStep::class, PlannerHabit::class, PlannerHabitCheck::class, PlannerFinanceEntry::class, PlannerFinanceBudget::class, PlannerRecurringBill::class, PlannerSavingsGoal::class, PlannerSavingsContribution::class, PlannerWellbeingEntry::class], version = 15, exportSchema = false)
 abstract class PlannerDatabase : RoomDatabase() {
     abstract fun taskDao(): PlannerTaskDao
     abstract fun eventDao(): PlannerEventDao
@@ -342,6 +343,11 @@ abstract class PlannerDatabase : RoomDatabase() {
     abstract fun wellbeingDao(): PlannerWellbeingDao
 
     companion object {
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE habits ADD COLUMN repeatIntervalMinutes INTEGER NOT NULL DEFAULT 0")
+            }
+        }
         val MIGRATION_13_14 = object : Migration(13, 14) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE habits ADD COLUMN scheduledTime TEXT NOT NULL DEFAULT ''")
