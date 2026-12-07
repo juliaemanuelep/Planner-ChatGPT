@@ -203,7 +203,7 @@ private fun PlannerApp() {
             context.applicationContext,
             PlannerDatabase::class.java,
             "meu-planner.db"
-        ).addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5, PlannerDatabase.MIGRATION_5_6, PlannerDatabase.MIGRATION_6_7, PlannerDatabase.MIGRATION_7_8, PlannerDatabase.MIGRATION_8_9, PlannerDatabase.MIGRATION_9_10, PlannerDatabase.MIGRATION_10_11, PlannerDatabase.MIGRATION_11_12, PlannerDatabase.MIGRATION_12_13).enableMultiInstanceInvalidation().build().taskDao()
+        ).addMigrations(PlannerDatabase.MIGRATION_1_2, PlannerDatabase.MIGRATION_2_3, PlannerDatabase.MIGRATION_3_4, PlannerDatabase.MIGRATION_4_5, PlannerDatabase.MIGRATION_5_6, PlannerDatabase.MIGRATION_6_7, PlannerDatabase.MIGRATION_7_8, PlannerDatabase.MIGRATION_8_9, PlannerDatabase.MIGRATION_9_10, PlannerDatabase.MIGRATION_10_11, PlannerDatabase.MIGRATION_11_12, PlannerDatabase.MIGRATION_12_13, PlannerDatabase.MIGRATION_13_14).enableMultiInstanceInvalidation().build().taskDao()
     }
     val tasks by dao.observeAll().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
@@ -1051,7 +1051,7 @@ private fun HabitsScreen() {
                                 }
                                 Column(Modifier.weight(1f)) {
                                     Text(habit.title, color = Ink, fontWeight = FontWeight.SemiBold)
-                                    Text("${habit.area} • ${habit.frequency}", color = Muted, fontSize = 10.sp)
+                                    Text("${habit.area} • ${habit.frequency}" + (habit.scheduledTime.takeIf { it.isNotBlank() }?.let { " • $it" } ?: ""), color = Muted, fontSize = 10.sp)
                                 }
                                 IconButton(onClick = { editingHabit = habit; showAdd = true }) {
                                     Icon(Icons.Rounded.Edit, contentDescription = "Editar hábito", tint = Accent)
@@ -1075,11 +1075,11 @@ private fun HabitsScreen() {
         }
     }
     if (showAdd) {
-        AddHabitDialog(initialHabit = editingHabit, onDismiss = { showAdd = false; editingHabit = null }, onSave = { title, frequency, area, custom ->
+        AddHabitDialog(initialHabit = editingHabit, onDismiss = { showAdd = false; editingHabit = null }, onSave = { title, frequency, area, custom, scheduledTime ->
             scope.launch {
                 val current = editingHabit
-                if (current == null) dao.insertHabit(PlannerHabit(title = title, frequency = frequency, area = area, customDays = custom))
-                else dao.updateHabit(current.copy(title = title, frequency = frequency, area = area, customDays = custom))
+                if (current == null) dao.insertHabit(PlannerHabit(title = title, frequency = frequency, area = area, customDays = custom, scheduledTime = scheduledTime))
+                else dao.updateHabit(current.copy(title = title, frequency = frequency, area = area, customDays = custom, scheduledTime = scheduledTime))
             }
             showAdd = false
             editingHabit = null
@@ -1108,11 +1108,13 @@ private fun HabitsScreen() {
 }
 
 @Composable
-private fun AddHabitDialog(initialHabit: PlannerHabit? = null, onDismiss: () -> Unit, onSave: (String, String, String, String) -> Unit) {
+private fun AddHabitDialog(initialHabit: PlannerHabit? = null, onDismiss: () -> Unit, onSave: (String, String, String, String, String) -> Unit) {
     var title by remember(initialHabit?.id) { mutableStateOf(initialHabit?.title ?: "") }
     var frequency by remember(initialHabit?.id) { mutableStateOf(initialHabit?.frequency ?: "Todos os dias") }
     var area by remember(initialHabit?.id) { mutableStateOf(initialHabit?.area ?: "Pessoal") }
     var customDays by remember(initialHabit?.id) { mutableStateOf(initialHabit?.customDays ?: "") }
+    var scheduledTime by remember(initialHabit?.id) { mutableStateOf(initialHabit?.scheduledTime ?: "") }
+    var timeError by remember { mutableStateOf(false) }
     val weekDays = listOf("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
     var selectedWeekDays by remember(initialHabit?.id) {
         mutableStateOf(customDays.split(",", ";", "/").map { it.trim().lowercase() }.filter { it.isNotBlank() }.toSet())
@@ -1159,6 +1161,15 @@ private fun AddHabitDialog(initialHabit: PlannerHabit? = null, onDismiss: () -> 
                     Text("Selecione os dias desejados. Sem seleção, a frequência será flexível.", color = Muted, fontSize = 10.sp)
                 }
                 Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = scheduledTime,
+                    onValueChange = { scheduledTime = it; timeError = false },
+                    label = { Text("Horário (opcional)") },
+                    placeholder = { Text("Ex.: 07:30") },
+                    singleLine = true
+                )
+                if (timeError) Text("Use o formato HH:mm, por exemplo 07:30.", color = Color.Red, fontSize = 10.sp)
+                Spacer(Modifier.height(8.dp))
                 Text("Área", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                 areas.forEach { option ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1168,7 +1179,11 @@ private fun AddHabitDialog(initialHabit: PlannerHabit? = null, onDismiss: () -> 
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { if (title.isNotBlank()) onSave(title.trim(), frequency, area, customDays.trim()) }, enabled = title.isNotBlank()) { Text(if (initialHabit == null) "Salvar" else "Salvar alterações") } },
+        confirmButton = { TextButton(onClick = {
+            val validTime = scheduledTime.isBlank() || runCatching { LocalTime.parse(scheduledTime.trim(), DateTimeFormatter.ofPattern("HH:mm")) }.isSuccess
+            timeError = !validTime
+            if (title.isNotBlank() && validTime) onSave(title.trim(), frequency, area, customDays.trim(), scheduledTime.trim())
+        }, enabled = title.isNotBlank()) { Text(if (initialHabit == null) "Salvar" else "Salvar alterações") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
         containerColor = Color.White
     )
