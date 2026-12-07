@@ -1076,10 +1076,10 @@ private fun HabitsScreen() {
         }
     }
     if (showAdd) {
-        AddHabitDialog(initialHabit = editingHabit, onDismiss = { showAdd = false; editingHabit = null }, onSave = { title, frequency, area, custom, scheduledTime ->
+        AddHabitDialog(initialHabit = editingHabit, onDismiss = { showAdd = false; editingHabit = null }, onSave = { title, frequency, area, custom, scheduledTime, repeatInterval ->
             scope.launch {
                 val current = editingHabit
-                if (current == null) dao.insertHabit(PlannerHabit(title = title, frequency = frequency, area = area, customDays = custom, scheduledTime = scheduledTime))
+                if (current == null) dao.insertHabit(PlannerHabit(title = title, frequency = frequency, area = area, customDays = custom, scheduledTime = scheduledTime, repeatIntervalMinutes = repeatInterval))
                 else dao.updateHabit(current.copy(title = title, frequency = frequency, area = area, customDays = custom, scheduledTime = scheduledTime))
                 PlannerReminders.rescheduleAll(context, database)
             }
@@ -1110,13 +1110,14 @@ private fun HabitsScreen() {
 }
 
 @Composable
-private fun AddHabitDialog(initialHabit: PlannerHabit? = null, onDismiss: () -> Unit, onSave: (String, String, String, String, String) -> Unit) {
+private fun AddHabitDialog(initialHabit: PlannerHabit? = null, onDismiss: () -> Unit, onSave: (String, String, String, String, String, Int) -> Unit) {
     var title by remember(initialHabit?.id) { mutableStateOf(initialHabit?.title ?: "") }
     var frequency by remember(initialHabit?.id) { mutableStateOf(initialHabit?.frequency ?: "Todos os dias") }
     var area by remember(initialHabit?.id) { mutableStateOf(initialHabit?.area ?: "Pessoal") }
     var customDays by remember(initialHabit?.id) { mutableStateOf(initialHabit?.customDays ?: "") }
     var scheduledTime by remember(initialHabit?.id) { mutableStateOf(initialHabit?.scheduledTime ?: "") }
     var timeError by remember { mutableStateOf(false) }
+    var repeatInterval by remember(initialHabit?.id) { mutableIntStateOf(initialHabit?.repeatIntervalMinutes ?: 0) }
     val weekDays = listOf("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
     var selectedWeekDays by remember(initialHabit?.id) {
         mutableStateOf(customDays.split(",", ";", "/").map { it.trim().lowercase() }.filter { it.isNotBlank() }.toSet())
@@ -1172,6 +1173,15 @@ private fun AddHabitDialog(initialHabit: PlannerHabit? = null, onDismiss: () -> 
                 )
                 if (timeError) Text("Use o formato HH:mm, por exemplo 07:30.", color = Color.Red, fontSize = 10.sp)
                 Spacer(Modifier.height(8.dp))
+                Text("Repetir lembrete até concluir", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                listOf(0 to "Não repetir", 5 to "A cada 5 minutos", 10 to "A cada 10 minutos", 15 to "A cada 15 minutos", 30 to "A cada 30 minutos", 60 to "A cada 1 hora").forEach { (minutes, label) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = repeatInterval == minutes, onClick = { repeatInterval = minutes })
+                        Text(label, color = Ink, fontSize = 12.sp)
+                    }
+                }
+                Text("O lembrete continua no mesmo dia até você marcar o hábito como feito.", color = Muted, fontSize = 10.sp)
+                Spacer(Modifier.height(8.dp))
                 Text("Área", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                 areas.forEach { option ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1184,7 +1194,7 @@ private fun AddHabitDialog(initialHabit: PlannerHabit? = null, onDismiss: () -> 
         confirmButton = { TextButton(onClick = {
             val validTime = scheduledTime.isBlank() || runCatching { java.time.LocalTime.parse(scheduledTime.trim(), DateTimeFormatter.ofPattern("HH:mm")) }.isSuccess
             timeError = !validTime
-            if (title.isNotBlank() && validTime) onSave(title.trim(), frequency, area, customDays.trim(), scheduledTime.trim())
+            if (title.isNotBlank() && validTime) onSave(title.trim(), frequency, area, customDays.trim(), scheduledTime.trim(), repeatInterval)
         }, enabled = title.isNotBlank()) { Text(if (initialHabit == null) "Salvar" else "Salvar alterações") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } },
         containerColor = Color.White
