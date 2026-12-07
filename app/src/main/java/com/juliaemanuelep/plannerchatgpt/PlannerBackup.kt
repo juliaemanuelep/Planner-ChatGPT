@@ -31,7 +31,7 @@ object PlannerBackup {
         database.goalDao().allSteps().forEach { steps.put(JSONObject().put("id",it.id).put("goalId",it.goalId).put("title",it.title).put("completed",it.completed).put("linkedTaskId",it.linkedTaskId ?: JSONObject.NULL).put("completedAt",it.completedAt ?: JSONObject.NULL)) }
         root.put("steps",steps)
         val habits = JSONArray()
-        database.habitDao().allHabits().forEach { habits.put(JSONObject().put("id",it.id).put("title",it.title).put("frequency",it.frequency).put("area",it.area).put("customDays",it.customDays)) }
+        database.habitDao().allHabits().forEach { habits.put(JSONObject().put("id",it.id).put("title",it.title).put("frequency",it.frequency).put("area",it.area).put("customDays",it.customDays).put("scheduledTime",it.scheduledTime)) }
         root.put("habits",habits)
         val checks = JSONArray()
         database.habitDao().allChecks().forEach { checks.put(JSONObject().put("habitId",it.habitId).put("date",it.date).put("completedAt",it.completedAt)) }
@@ -76,7 +76,7 @@ object PlannerBackup {
         val steps = mutableListOf<PlannerGoalStep>()
         root.getJSONArray("steps").items { steps.add(PlannerGoalStep(it.getLong("id"),it.getLong("goalId"),it.getString("title"),it.getBoolean("completed"),it.nullableLong("linkedTaskId"),it.nullableLong("completedAt"))) }
         val habits = mutableListOf<PlannerHabit>()
-        root.getJSONArray("habits").items { habits.add(PlannerHabit(it.getLong("id"),it.getString("title"),it.getString("frequency"),it.getString("area"),it.optString("customDays"))) }
+        root.getJSONArray("habits").items { habits.add(PlannerHabit(it.getLong("id"),it.getString("title"),it.getString("frequency"),it.getString("area"),it.optString("customDays"),it.optString("scheduledTime",""))) }
         val checks = mutableListOf<PlannerHabitCheck>()
         root.getJSONArray("checks").items { checks.add(PlannerHabitCheck(it.getLong("habitId"),it.getString("date"),it.getLong("completedAt"))) }
         val finance = mutableListOf<PlannerFinanceEntry>()
