@@ -28,7 +28,25 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build debug APK
+      - name: Prepare permanent app signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || (echo "Configure o secret ANDROID_KEYSTORE_BASE64 nas configurações do repositório." && exit 1)
+          test -n "$KEYSTORE_PASSWORD" || (echo "Configure o secret ANDROID_KEYSTORE_PASSWORD." && exit 1)
+          test -n "$KEY_ALIAS" || (echo "Configure o secret ANDROID_KEY_ALIAS." && exit 1)
+          test -n "$KEY_PASSWORD" || (echo "Configure o secret ANDROID_KEY_PASSWORD." && exit 1)
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/meu-planner-release.jks"
+          echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/meu-planner-release.jks" >> "$GITHUB_ENV"
+          echo "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+          echo "APP_VERSION_CODE=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+
+      - name: Build signed APK
         run: gradle testDebugUnitTest assembleDebug
 
       - name: Upload APK
