@@ -5,6 +5,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -111,7 +113,7 @@ fun FinanceScreen() {
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Text("RESUMO DO MÊS", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
         Spacer(Modifier.height(8.dp))
         Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
@@ -294,7 +296,8 @@ fun FinanceScreen() {
             onValueChange = { searchText = it },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            placeholder = { Text("Buscar por descrição, categoria ou observação") },
+            label = { Text("Buscar lançamentos") },
+            placeholder = { Text("Descrição, categoria ou observação") },
             leadingIcon = { Text("⌕", color = Muted, fontSize = 20.sp) }
         )
         Spacer(Modifier.height(6.dp))
@@ -309,42 +312,41 @@ fun FinanceScreen() {
         } else if (visibleEntries.isEmpty()) {
             FinanceInfoCard("Nenhum resultado", "Tente alterar a busca ou o filtro selecionado.")
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(visibleEntries, key = { it.id }) { entry ->
-                    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
-                        Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(entry.title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                Text(entry.category + " • " + runCatching { LocalDate.parse(entry.date).format(dateFormat) }.getOrDefault(entry.date), color = Muted, fontSize = 10.sp)
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text((if (entry.type == "Receita") "+ " else "− ") + money.format(entry.amountCents / 100.0), color = if (entry.type == "Receita") Color(0xFF23845A) else Color(0xFFC14B62), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                Row {
-                                    TextButton(onClick = { editingEntry = entry }) { Text("Editar", color = Accent, fontSize = 10.sp) }
-                                    TextButton(onClick = {
-                                        scope.launch {
-                                            db.withTransaction {
-                                                dao.delete(entry.id)
-                                                if (entry.note.contains("Conta recorrente")) {
-                                                    val entryMonth = runCatching { YearMonth.from(LocalDate.parse(entry.date)).toString() }.getOrDefault("")
-                                                    recurringDao.allBills()
-                                                        .filter { bill ->
-                                                            bill.title == entry.title &&
-                                                                bill.category == entry.category &&
-                                                                bill.dueDay.coerceIn(1, runCatching { YearMonth.parse(entryMonth).lengthOfMonth() }.getOrDefault(31)) ==
-                                                                    runCatching { LocalDate.parse(entry.date).dayOfMonth }.getOrDefault(-1) &&
-                                                                bill.lastLaunchedMonth == entryMonth
-                                                        }
-                                                        .forEach { bill -> recurringDao.update(bill.copy(lastLaunchedMonth = "")) }
-                                                }
+            visibleEntries.forEach { entry ->
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(15.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(entry.title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text(entry.category + " • " + runCatching { LocalDate.parse(entry.date).format(dateFormat) }.getOrDefault(entry.date), color = Muted, fontSize = 10.sp)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text((if (entry.type == "Receita") "+ " else "− ") + money.format(entry.amountCents / 100.0), color = if (entry.type == "Receita") Color(0xFF23845A) else Color(0xFFC14B62), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Row {
+                                TextButton(onClick = { editingEntry = entry }) { Text("Editar", color = Accent, fontSize = 10.sp) }
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        db.withTransaction {
+                                            dao.delete(entry.id)
+                                            if (entry.note.contains("Conta recorrente")) {
+                                                val entryMonth = runCatching { YearMonth.from(LocalDate.parse(entry.date)).toString() }.getOrDefault("")
+                                                recurringDao.allBills()
+                                                    .filter { bill ->
+                                                        bill.title == entry.title &&
+                                                            bill.category == entry.category &&
+                                                            bill.dueDay.coerceIn(1, runCatching { YearMonth.parse(entryMonth).lengthOfMonth() }.getOrDefault(31)) ==
+                                                                runCatching { LocalDate.parse(entry.date).dayOfMonth }.getOrDefault(-1) &&
+                                                            bill.lastLaunchedMonth == entryMonth
+                                                    }
+                                                    .forEach { bill -> recurringDao.update(bill.copy(lastLaunchedMonth = "")) }
                                             }
                                         }
-                                    }) { Text("Excluir", color = Muted, fontSize = 10.sp) }
-                                }
+                                    }
+                                }) { Text("Excluir", color = Muted, fontSize = 10.sp) }
                             }
                         }
                     }
                 }
+                Spacer(Modifier.height(8.dp))
             }
         }
     }
