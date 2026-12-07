@@ -1039,6 +1039,7 @@ private fun HabitsScreen() {
                                         scope.launch {
                                             if (marked) dao.unmark(habit.id, selectedDate.toString())
                                             else dao.mark(PlannerHabitCheck(habitId = habit.id, date = selectedDate.toString()))
+                                            PlannerReminders.rescheduleAll(context, database)
                                         }
                                     },
                                     colors = ButtonDefaults.buttonColors(
@@ -1057,7 +1058,7 @@ private fun HabitsScreen() {
                                     Icon(Icons.Rounded.Edit, contentDescription = "Editar hábito", tint = Accent)
                                 }
                                 IconButton(onClick = {
-                                    scope.launch { dao.deleteChecks(habit.id); dao.deleteHabit(habit.id) }
+                                    scope.launch { dao.deleteChecks(habit.id); dao.deleteHabit(habit.id); PlannerReminders.rescheduleAll(context, database) }
                                 }) { Icon(Icons.Rounded.DeleteOutline, contentDescription = "Excluir hábito", tint = Muted) }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1080,6 +1081,7 @@ private fun HabitsScreen() {
                 val current = editingHabit
                 if (current == null) dao.insertHabit(PlannerHabit(title = title, frequency = frequency, area = area, customDays = custom, scheduledTime = scheduledTime))
                 else dao.updateHabit(current.copy(title = title, frequency = frequency, area = area, customDays = custom, scheduledTime = scheduledTime))
+                PlannerReminders.rescheduleAll(context, database)
             }
             showAdd = false
             editingHabit = null
