@@ -958,7 +958,7 @@ private fun HabitsScreen() {
         .collectAsState(initial = emptyList())
     val dateFormatter = DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale("pt", "BR"))
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.weight(1f)) {
                 Text("Sua constância", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
@@ -1010,8 +1010,7 @@ private fun HabitsScreen() {
         } else if (filteredHabits.isEmpty()) {
             InfoCard("Nenhum hábito encontrado", "Tente mudar a busca ou selecionar outra área.")
         } else {
-            LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                items(filteredHabits, key = { it.id }) { habit ->
+            filteredHabits.forEach { habit ->
                     val habitChecks = checks.filter { it.habitId == habit.id }
                     val marked = habitChecks.any { it.date == selectedDate.toString() }
                     val monthlyCount = habitChecks.count { check ->
@@ -1071,8 +1070,7 @@ private fun HabitsScreen() {
                             TextButton(onClick = { historyHabitId = habit.id }) { Text("Ver histórico", fontSize = 11.sp) }
                         }
                     }
-                }
-            }
+                    Spacer(Modifier.height(9.dp))
         }
     }
     if (showAdd) {
@@ -1655,7 +1653,7 @@ private fun TasksScreen(
         matchesQuery && matchesStatus && matchesPriority
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.weight(1f)) {
                 Text("Suas tarefas", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
@@ -1718,13 +1716,9 @@ private fun TasksScreen(
                 }
             }
         } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(filteredTasks, key = { it.id }) { task ->
-                    TaskItem(task, onToggle, onDelete, onEdit)
-                }
+            filteredTasks.forEach { task ->
+                TaskItem(task, onToggle, onDelete, onEdit)
+                Spacer(Modifier.height(10.dp))
             }
         }
     }
