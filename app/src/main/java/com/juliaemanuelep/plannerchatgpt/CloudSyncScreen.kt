@@ -42,7 +42,7 @@ fun CloudSyncScreen(onBack: () -> Unit) {
                 PlannerDatabase.MIGRATION_5_6, PlannerDatabase.MIGRATION_6_7,
                 PlannerDatabase.MIGRATION_7_8, PlannerDatabase.MIGRATION_8_9,
                 PlannerDatabase.MIGRATION_9_10, PlannerDatabase.MIGRATION_10_11,
-                PlannerDatabase.MIGRATION_11_12, PlannerDatabase.MIGRATION_12_13, PlannerDatabase.MIGRATION_13_14
+                PlannerDatabase.MIGRATION_11_12, PlannerDatabase.MIGRATION_12_13, PlannerDatabase.MIGRATION_13_14, PlannerDatabase.MIGRATION_14_15
             ).enableMultiInstanceInvalidation().build()
     }
     val scope = rememberCoroutineScope()
