@@ -65,6 +65,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -191,6 +196,7 @@ private fun PlannerApp() {
     var selectedTab by remember { mutableIntStateOf(0) }
     var showAssistant by remember { mutableStateOf(false) }
     var showCloudSync by remember { mutableStateOf(false) }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val context = LocalContext.current
     val dao = remember {
         Room.databaseBuilder(
@@ -207,6 +213,64 @@ private fun PlannerApp() {
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = true,
+        drawerContent = {
+            ModalDrawerSheet(
+                drawerContainerColor = Color.White,
+                drawerContentColor = Ink
+            ) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp)) {
+                    Text("MEU PLANNER", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Text("Todas as áreas", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                    Text("Seu espaço de organização", color = Muted, fontSize = 12.sp)
+                }
+                listOf(
+                    "Metas" to 3,
+                    "Hábitos" to 4,
+                    "Relatórios" to 5,
+                    "Financeiro" to 6,
+                    "Bem-estar" to 7
+                ).forEach { (label, index) ->
+                    NavigationDrawerItem(
+                        label = { Text(label) },
+                        selected = selectedTab == index && !showAssistant && !showCloudSync,
+                        onClick = {
+                            selectedTab = index
+                            showAssistant = false
+                            showCloudSync = false
+                            scope.launch { drawerState.close() }
+                        },
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                androidx.compose.material3.HorizontalDivider(color = SoftAccent)
+                NavigationDrawerItem(
+                    label = { Text("Assistente inteligente") },
+                    selected = showAssistant,
+                    onClick = {
+                        showAssistant = true
+                        showCloudSync = false
+                        scope.launch { drawerState.close() }
+                    },
+                    modifier = Modifier.padding(horizontal = 12.dp)
+                )
+                NavigationDrawerItem(
+                    label = { Text("Conta e sincronização") },
+                    selected = showCloudSync,
+                    onClick = {
+                        showCloudSync = true
+                        showAssistant = false
+                        scope.launch { drawerState.close() }
+                    },
+                    modifier = Modifier.padding(horizontal = 12.dp)
+                )
+            }
+        }
+    ) {
     Surface(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), color = Canvas) {
         Column(modifier = Modifier.fillMaxSize().imePadding()) {
             Column(
@@ -330,13 +394,22 @@ private fun PlannerApp() {
                     val icon = if (isMore) Icons.Rounded.Menu else tabs[index].icon
                     NavigationBarItem(
                         selected = if (isMore) selectedTab >= 3 else selectedTab == index,
-                        onClick = { showAssistant = false; showCloudSync = false; selectedTab = index },
+                        onClick = {
+                            if (isMore) {
+                                scope.launch { drawerState.open() }
+                            } else {
+                                showAssistant = false
+                                showCloudSync = false
+                                selectedTab = index
+                            }
+                        },
                         icon = { Icon(icon, contentDescription = label) },
                         label = { Text(label, fontSize = 11.sp) }
                     )
                 }
             }
         }
+    }
     }
 
     if (showAddTask) {
