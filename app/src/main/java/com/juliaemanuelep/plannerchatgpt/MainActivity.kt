@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -40,6 +41,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BarChart
@@ -638,7 +640,7 @@ private fun AddEventDialog(initialEvent: PlannerEvent? = null, date: String, onD
         onDismissRequest = onDismiss,
         title = { Text(if (initialEvent == null) "Novo compromisso" else "Editar compromisso", color = Ink, fontWeight = FontWeight.Bold) },
         text = {
-            Column {
+            Column(modifier = Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
                 OutlinedTextField(value = eventDate, onValueChange = { eventDate = it }, label = { Text("Data (AAAA-MM-DD)") }, singleLine = true)
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Nome do compromisso") }, singleLine = true)
@@ -1800,6 +1802,7 @@ private fun TaskItem(task: PlannerTask, onToggle: (PlannerTask, Boolean) -> Unit
 
 @Composable
 private fun AddTaskDialog(initialTask: PlannerTask? = null, onDismiss: () -> Unit, onSave: (String, String, String, Long?, String) -> Unit) {
+    val context = LocalContext.current
     var title by remember(initialTask?.id) { mutableStateOf(initialTask?.title ?: "") }
     var priority by remember(initialTask?.id) { mutableStateOf(initialTask?.priority ?: "Média") }
     var recurrence by remember(initialTask?.id) { mutableStateOf(initialTask?.recurrence ?: "Não se repete") }
@@ -1811,6 +1814,21 @@ private fun AddTaskDialog(initialTask: PlannerTask? = null, onDismiss: () -> Uni
         } ?: "")
     }
     var reminderError by remember { mutableStateOf(false) }
+    fun showDatePicker(current: String, withTime: Boolean) {
+        val initial = runCatching { LocalDate.parse(current.take(10)) }.getOrDefault(LocalDate.now())
+        android.app.DatePickerDialog(context, { _, year, month, day ->
+            val chosen = LocalDate.of(year, month + 1, day)
+            if (withTime) {
+                val time = reminderDateTime.takeIf { it.length >= 16 }?.takeLast(5) ?: "09:00"
+                reminderDateTime = chosen.toString() + " " + time
+                val parts = time.split(":")
+                android.app.TimePickerDialog(context, { _, hour, minute ->
+                    reminderDateTime = chosen.toString() + " " + String.format(java.util.Locale.US, "%02d:%02d", hour, minute)
+                    reminderError = false
+                }, parts[0].toIntOrNull() ?: 9, parts[1].toIntOrNull() ?: 0, true).show()
+            } else { dueDate = chosen.toString(); dueDateError = false }
+        }, initial.year, initial.monthValue - 1, initial.dayOfMonth).show()
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initialTask == null) "Nova tarefa" else "Editar tarefa", color = Ink, fontWeight = FontWeight.Bold) },
@@ -1841,9 +1859,21 @@ private fun AddTaskDialog(initialTask: PlannerTask? = null, onDismiss: () -> Uni
                 }
                 Spacer(Modifier.height(14.dp))
                 Spacer(Modifier.height(12.dp))
-                OutlinedTextField(value = dueDate, onValueChange = { dueDate = it; dueDateError = false }, label = { Text("Prazo (AAAA-MM-DD)") }, singleLine = true, placeholder = { Text("Opcional") })
-                if (dueDateError) Text("Informe uma data válida no formato AAAA-MM-DD.", color = Color.Red, fontSize = 11.sp)
-                OutlinedTextField(value = reminderDateTime, onValueChange = { reminderDateTime = it; reminderError = false }, label = { Text("Lembrete (AAAA-MM-DD HH:mm)") }, singleLine = true, placeholder = { Text("Opcional") })
+                OutlinedTextField(
+                    value = dueDate.takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it).format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) }.getOrDefault(it) } ?: "",
+                    onValueChange = {}, readOnly = true,
+                    modifier = Modifier.fillMaxWidth().clickable { showDatePicker(dueDate, false) },
+                    label = { Text("Prazo") }, singleLine = true,
+                    placeholder = { Text("Toque para escolher a data") }
+                )
+                if (dueDateError) Text("Escolha uma data válida.", color = Color.Red, fontSize = 11.sp)
+                OutlinedTextField(
+                    value = reminderDateTime.takeIf { it.isNotBlank() }?.let { runCatching { LocalDateTime.parse(it, DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")).format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")) }.getOrDefault(it) } ?: "",
+                    onValueChange = {}, readOnly = true,
+                    modifier = Modifier.fillMaxWidth().clickable { showDatePicker(reminderDateTime, true) },
+                    label = { Text("Lembrete") }, singleLine = true,
+                    placeholder = { Text("Toque para escolher data e horário") }
+                )
                 if (reminderError) Text("Informe uma data e horário futuros no formato indicado.", color = Color.Red, fontSize = 11.sp)
                 Text("Repetição", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 listOf("Não se repete", "Diariamente", "Dias úteis", "Semanalmente", "Mensalmente").forEach { option ->
