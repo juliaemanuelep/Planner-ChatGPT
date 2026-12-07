@@ -1833,7 +1833,11 @@ private fun AddTaskDialog(initialTask: PlannerTask? = null, onDismiss: () -> Uni
         onDismissRequest = onDismiss,
         title = { Text(if (initialTask == null) "Nova tarefa" else "Editar tarefa", color = Ink, fontWeight = FontWeight.Bold) },
         text = {
-            Column {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 300.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
