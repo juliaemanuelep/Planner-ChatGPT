@@ -553,6 +553,7 @@ private fun FinanceRecurringDialog(initialBill: PlannerRecurringBill? = null, on
 
 @Composable
 private fun FinanceSavingsGoalDialog(initialGoal: PlannerSavingsGoal?, onDismiss: () -> Unit, onSave: (PlannerSavingsGoal) -> Unit) {
+    val context = LocalContext.current
     var title by remember(initialGoal?.id) { mutableStateOf(initialGoal?.title ?: "") }
     var target by remember(initialGoal?.id) { mutableStateOf(if (initialGoal == null) "" else (initialGoal.targetCents / 100.0).toString()) }
     var date by remember(initialGoal?.id) { mutableStateOf(initialGoal?.targetDate ?: "") }
@@ -560,10 +561,19 @@ private fun FinanceSavingsGoalDialog(initialGoal: PlannerSavingsGoal?, onDismiss
         onDismissRequest = onDismiss,
         title = { Text(if (initialGoal == null) "Nova meta de economia" else "Editar meta de economia", color = Ink, fontWeight = FontWeight.Bold) },
         text = {
-            Column {
+            Column(modifier = Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("O que deseja conquistar?") }, singleLine = true)
                 OutlinedTextField(value = target, onValueChange = { target = it.filter { c -> c.isDigit() || c == ',' || c == '.' } }, label = { Text("Valor desejado (R$)") }, singleLine = true)
-                OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text("Prazo (AAAA-MM-DD, opcional)") }, singleLine = true)
+                OutlinedTextField(
+                    value = date.takeIf { it.isNotBlank() }?.let { runCatching { LocalDate.parse(it).format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) }.getOrDefault(it) } ?: "",
+                    onValueChange = {}, readOnly = true,
+                    label = { Text("Prazo (opcional)") }, placeholder = { Text("Escolher data") },
+                    trailingIcon = { TextButton(onClick = {
+                        val initial = runCatching { LocalDate.parse(date) }.getOrDefault(LocalDate.now())
+                        android.app.DatePickerDialog(context, { _, year, month, day -> date = LocalDate.of(year, month + 1, day).toString() }, initial.year, initial.monthValue - 1, initial.dayOfMonth).show()
+                    }) { Text("Calendário", fontSize = 10.sp) } },
+                    singleLine = true
+                )
             }
         },
         confirmButton = {
